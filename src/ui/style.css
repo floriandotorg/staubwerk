@@ -2098,3 +2098,71 @@ table.data th.r {
     font-size: 11px;
   }
 }
+
+.anchor-card {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: min(36%, 330px) 1fr;
+  align-items: center;
+  gap: 24px;
+}
+
+.anchor-map {
+  position: relative;
+  aspect-ratio: 1;
+}
+
+.anchor-map canvas, .anchor-map svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  border-radius: 50%;
+}
+
+.anchor-map button {
+  position: absolute;
+  width: 13px;
+  height: 13px;
+  transform: translate(-50%, -50%);
+  padding: 0;
+  border: 2px solid #10141e;
+  border-radius: 50%;
+  cursor: pointer;
+}
+
+.anchor-map button:hover {
+  outline: 2px solid white;
+}
+
+.anchor-list {
+  max-height: 198px;
+  overflow-y: auto;
+  scrollbar-color: var(--gold) transparent;
+}
+
+.anchor-list header, .anchor-list button {
+  display: grid;
+  grid-template-columns: 1fr 1.5fr 1fr;
+  width: 100%;
+  padding: 6px 10px;
+  text-align: left;
+  border: none;
+  border-bottom: 1px solid var(--line);
+  background: transparent;
+}
+
+.anchor-list header {
+  position: sticky;
+  top: 0;
+  background: #202630;
+  color: var(--earth);
+}
+
+.anchor-list span:last-child {
+  text-align: right;
+}
+
+.anchor-list button:hover {
+  background: var(--gold-soft);
+  cursor: pointer;
+}

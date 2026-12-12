@@ -6,7 +6,7 @@ import { RESONATOR_STAGES } from '../data/buildings';
 import { mulberry32 } from './noise';
 import { moduleEffect } from '../data/modules';
 import { BotState, DX, DY, Entity, MAX_BELT_ITEMS, SPACING } from './entity';
-import { BOT_ITEM, Game, HAND_RADIUS, idx } from './game';
+import { BOT_ITEM, Game, HAND_RADIUS, RESONANCE_RADIUS, idx } from './game';
 import { DUST_PER_ITEM, H, MOON_TILES, W, inMoon } from './world';
 import { updateMissions } from './missions';
 import { updatePois } from './pois';
@@ -968,6 +968,8 @@ const updateBotStation = (g: Game, e: Entity, dt: number, prod: number, offsets:
   }
 };
 
+export const sendsDustToStock = (id: string) => id === 'nano_hive' || id === 'qsweeper' || id === 'res_anchor';
+
 const updateField = (g: Game, e: Entity, dt: number, prod: number, offsets: Int16Array, sweepBonus: number) => {
   const def = e.def;
   if (def.id === 'res_anchor' && !(g.mega && g.mega.stage >= RESONATOR_STAGES.length && g.mega.active)) {
@@ -975,7 +977,7 @@ const updateField = (g: Game, e: Entity, dt: number, prod: number, offsets: Int1
     e.status = 'Wartet auf den aktiven Selene-Resonator';
     return;
   }
-  const compact = def.id === 'nano_hive' || def.id === 'qsweeper' || def.id === 'res_anchor';
+  const compact = sendsDustToStock(def.id);
   if (!compact) {
     while (e.dustUnits >= DUST_PER_ITEM && (e.outBuf.get(DUST) ?? 0) < 60) {
       e.dustUnits -= DUST_PER_ITEM;
@@ -991,6 +993,12 @@ const updateField = (g: Game, e: Entity, dt: number, prod: number, offsets: Int1
     g.totalDustCollected += items;
   }
   const full = !compact && (e.outBuf.get(DUST) ?? 0) >= 60;
+  if (e.damaged || e.paused) {
+    e.active = false;
+    e.focus = -1;
+    e.status = idleReason(g, e);
+    return;
+  }
   if (e.cleared && e.scanCooldown <= 0) {
     e.cleared = false;
   }
@@ -1108,6 +1116,25 @@ const updateDrivers = (g: Game, dt: number) => {
   }
 };
 
+export const anchorStatus = (g: Game, e: Entity) => {
+  if (e.damaged) {
+    return 'beschädigt';
+  }
+  if (e.paused) {
+    return 'pausiert';
+  }
+  if (!g.mega?.active) {
+    return 'warten auf Resonanz';
+  }
+  if (e.cleared) {
+    return 'fertig';
+  }
+  if (e.fuelTime <= 0) {
+    return 'ohne Brennstoff';
+  }
+  return e.active ? 'aktiv' : 'in Bereitschaft';
+};
+
 const updateMega = (g: Game, dt: number) => {
   const e = g.mega;
   if (!e) {
@@ -1145,20 +1172,23 @@ const updateMega = (g: Game, dt: number) => {
   }
   const prod = productivity(g, e);
   if (prod <= 0.02) {
-    e.status = e.netId < 0 ? 'Kein Stromanschluss: Der Resonator braucht 200 MW' : `Zu wenig Strom: ${Math.round(prod * 100)}% von 200 MW`;
+    e.status = e.damaged || e.paused ? idleReason(g, e) : e.netId < 0 ? 'Kein Stromanschluss: Der Resonator braucht 200 MW' : `Zu wenig Strom: ${Math.round(prod * 100)}% von 200 MW`;
     e.active = false;
     return;
   }
   e.active = true;
   const power = prod < 0.99 ? ` mit ${Math.round(prod * 100)}% Leistung, mehr Strom beschleunigt die Welle` : '';
   e.status = `Resonanzwelle breitet sich aus${power}`;
-  const maxR = 320;
+  const maxR = RESONANCE_RADIUS;
   if (e.resonatorRadius >= maxR) {
     const anchors = g.sweepers.filter((a) => a.def.id === 'res_anchor');
-    const working = anchors.filter((a) => a.active).length;
-    const done = anchors.filter((a) => a.cleared).length;
-    const left = MOON_TILES - g.world.sweptCount;
-    e.status = anchors.length === 0 ? 'Resonanz steht: Baue Resonanzanker über den ganzen Mond verteilt' : `Resonanz steht: ${working} Anker reinigen, ${done} Anker fertig, ${anchors.length - working - done} ohne Brennstoff. Noch ${left.toLocaleString('de-DE')} Felder.`;
+    const counts = new Map<string, number>();
+    for (const anchor of anchors) {
+      const status = anchorStatus(g, anchor);
+      counts.set(status, (counts.get(status) ?? 0) + 1);
+    }
+    const summary = [...counts].map(([status, count]) => `${count} ${status}`).join(', ');
+    e.status = anchors.length === 0 ? 'Baue Resonanzanker über den ganzen Mond verteilt.' : `Anker · ${summary}.`;
     return;
   }
   const prevR = e.resonatorRadius;

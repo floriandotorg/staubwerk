@@ -8,7 +8,7 @@ import { buildingSprite } from '../render/sprites';
 import { itemIconUrl } from '../render/icons';
 import { idx } from '../sim/game';
 import { isFluid } from '../sim/fluids';
-import { DECAYING, deliverContract, trade, tradePrice } from '../sim/systems';
+import { anchorStatus, DECAYING, deliverContract, trade, tradePrice } from '../sim/systems';
 import { productionPlan } from '../sim/planner';
 import { DEPOSIT_ITEMS, MOON_TILES, W } from '../sim/world';
 import { $, chip, esc, fmt, fmtPower, fmtTime, icon, miniIcons } from './dom';
@@ -145,8 +145,13 @@ export class Panels {
       this.renderStorageBody();
     } else if (this.current === 'colony' || this.current === 'stats') {
       const scroll = this.root.querySelector('.body')?.scrollTop ?? 0;
+      const anchors = this.root.querySelector('.anchor-list')?.scrollTop ?? 0;
       this.render();
       const body = this.root.querySelector('.body');
+      const list = this.root.querySelector('.anchor-list');
+      if (list) {
+        list.scrollTop = anchors;
+      }
       if (body) {
         body.scrollTop = scroll;
       }
@@ -283,7 +288,22 @@ export class Panels {
         this.renderColony();
         break;
       }
+      case 'anchor': {
+        const anchor = g.entities.get(Number(id));
+        if (anchor) {
+          this.close();
+          this.ui.setTool('select');
+          this.ui.select(anchor);
+          this.ui.view.camX = anchor.cx;
+          this.ui.view.camY = anchor.cy;
+          this.ui.view.zoom = this.ui.view.targetZoom = 22;
+        }
+        break;
+      }
       case 'continue':
+        if (this.current === 'intro') {
+          this.ui.setTool('broom');
+        }
         this.close();
         break;
       case 'goto':
@@ -589,6 +609,34 @@ export class Panels {
     return `<svg class="spark" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}"><polyline points="${pts}" fill="none" stroke="${color}" stroke-width="2"/></svg>`;
   }
 
+  private anchorMap() {
+    const g = this.game;
+    const anchors = g.sweepers.filter(e => e.def.id === 'res_anchor');
+    if (!g.mega && !anchors.length) {
+      return '';
+    }
+    const markers = anchors.map(e => {
+      const status = anchorStatus(g, e);
+      const color = status === 'beschädigt' || status === 'ohne Brennstoff' ? '#ff795d' : status === 'aktiv' || status === 'fertig' ? '#92e9dd' : '#f0c050';
+      const name = `${e.x}, ${e.y} · ${status} · ${Math.max(0, Math.ceil(e.fuelTime))} s`;
+      const point = `<button data-pact="anchor" data-id="${e.id}" style="top:${100 * e.cy / W}%;left:${100 * e.cx / W}%;background:${color}" title="${name}" aria-label="${name}"></button>`;
+      const area = `<circle cx="${e.cx}" cy="${e.cy}" r="${e.def.radius}" fill="${color}" fill-opacity="0.11" stroke="${color}" stroke-width="5"/>`;
+      const row = `<button data-pact="anchor" data-id="${e.id}"><span class="num">${e.x}, ${e.y}</span><span style="color:${color}">${status}</span><span class="num">${Math.max(0, Math.ceil(e.fuelTime))} s</span></button>`;
+      return { area, point, row, alert: e.damaged || e.paused || e.fuelTime <= 0 };
+    });
+    const center = g.mega ? `<circle cx="${g.mega.cx}" cy="${g.mega.cy}" r="${g.mega.resonatorRadius}" stroke="#f0c050" stroke-width="8" fill="none"/>` : '';
+    return `<div class="card anchor-card">
+      <div class="anchor-map"><canvas width="600" height="600"></canvas>
+      <svg viewBox="0 0 ${W} ${W}">${markers.map(m => m.area).join('')}${center}</svg>
+      ${markers.map(m => m.point).join('')}</div>
+      <div><h4>Ankernetz · ${anchors.length}</h4>
+      <p>${esc(g.mega?.status || 'Resonator fehlt')}</p>
+      <p class="desc">Die Kreise zeigen die Reichweite. Wähle einen Anker, um ihn vor Ort zu prüfen.</p>
+      <div class="anchor-list"><header><span>Position</span><span>Zustand</span><span>Restlaufzeit</span></header>
+      ${markers.sort((a, b) => Number(b.alert) - Number(a.alert)).map(m => m.row).join('')}</div></div>
+    </div>`;
+  }
+
   private renderStats() {
     const g = this.game;
     const dust = g.world.remainingDust();
@@ -596,11 +644,16 @@ export class Panels {
     const top = ITEM_LIST.map((it, n) => ({ it, rate: g.ratePerMin(n) })).filter((x) => x.rate > 0).sort((a, b) => b.rate - a.rate).slice(0, 14);
     const nets = g.nets.filter((n) => n.members.length > 0);
     this.frame('Statistik', `Spielzeit ${fmtTime(g.time)}`, `<div class="grid-2">
-      <div class="card"><h4>Gefegte Fläche</h4><div class="big num" style="font-family:var(--cond);font-size:40px;font-weight:700">${(g.world.sweptCount < MOON_TILES ? Math.min(99.9999, g.sweptFraction() * 100) : 100).toFixed(4).replace('.', ',')}%</div><div class="desc">${fmt(g.world.sweptCount)} von ${fmt(MOON_TILES)} Feldern sauber, ${(g.world.exploredCount / (MOON_TILES) * 100).toFixed(2).replace('.', ',')}% kartiert</div>${this.sparkline(swept, '#d9a441')}<dl class="kv"><dt>Staub auf kartierten Feldern</dt><dd>${dust.mapped.toLocaleString('de-DE')}</dd><dt>Staub im unerforschten Gebiet</dt><dd>${dust.hidden.toLocaleString('de-DE')}</dd></dl>${dust.mapped ? '<button class="btn small" data-pact="dust">Staub auf der Karte zeigen</button>' : dust.hidden ? '<p class="desc">Mit Vermessungsmasten oder Satelliten kartieren.</p>' : ''}</div>
+      ${this.anchorMap()}
+      <div class="card"><h4>Gefegte Fläche</h4><div class="big num" style="font-family:var(--cond);font-size:40px;font-weight:700">${(g.world.sweptCount < MOON_TILES ? Math.min(99.9999, g.sweptFraction() * 100) : 100).toFixed(4).replace('.', ',')}%</div><div class="desc">${g.world.sweptCount.toLocaleString('de-DE')} von ${MOON_TILES.toLocaleString('de-DE')} Feldern sauber, ${(g.world.exploredCount / (MOON_TILES) * 100).toFixed(2).replace('.', ',')}% kartiert</div>${this.sparkline(swept, '#d9a441')}<dl class="kv"><dt>Staub auf kartierten Feldern</dt><dd>${dust.mapped.toLocaleString('de-DE')}</dd><dt>Staub im unerforschten Gebiet</dt><dd>${dust.hidden.toLocaleString('de-DE')}</dd></dl>${dust.mapped ? '<button class="btn small" data-pact="dust">Staub auf der Karte zeigen</button>' : dust.hidden ? '<p class="desc">Mit Vermessungsmasten oder Satelliten kartieren.</p>' : ''}</div>
       <div class="card"><h4>Kolonie</h4><dl class="kv"><dt>Mondstaub gesammelt</dt><dd>${fmt(g.totalDustCollected)}</dd><dt>Gebäude errichtet</dt><dd>${fmt(g.stats.built)}</dd><dt>Gebäude aktuell</dt><dd>${fmt(g.entities.size)}</dd><dt>Technologien</dt><dd>${g.unlocked.size} / ${TECH_LIST.length}</dd><dt>Meteoriten eingeschlagen</dt><dd>${g.stats.meteorsHit}</dd><dt>Meteoriten abgefangen</dt><dd>${g.stats.meteorsStopped}</dd><dt>Raketenstarts</dt><dd>${g.stats.launches}</dd><dt>Fundstätten geborgen</dt><dd>${g.poisClaimed} / ${g.pois.length}</dd><dt>Neu eingestaubte Felder</dt><dd>${fmt(g.redustedTotal)}</dd></dl></div>
       <div class="card"><h4>Top-Produktion pro Minute</h4><table class="data"><tbody>${top.map(({ it, rate }) => `<tr><td><div class="item-cell" data-item="${it.id}">${icon(it.id)}${esc(it.name)}</div></td><td class="r">${fmt(rate, 1)}</td></tr>`).join('') || '<tr><td class="desc">Noch keine Produktion.</td></tr>'}</tbody></table></div>
       <div class="card"><h4>Stromnetze</h4>${nets.map((n, k) => `<div class="section"><div class="title"><span>Netz ${k + 1}, ${n.members.length} Gebäude</span><span class="${n.sat < 0.99 ? 'neg' : 'pos'}">${Math.round(n.sat * 100)}%</span></div><dl class="kv"><dt>Erzeugung</dt><dd>${fmtPower(n.gen)}</dd><dt>Bedarf</dt><dd>${fmtPower(n.demand)}</dd>${n.capacity > 0 ? `<dt>Akku</dt><dd>${fmt(n.charge / 1000)} / ${fmt(n.capacity / 1000)} MJ</dd>` : ''}</dl></div>`).join('') || '<div class="desc">Keine Netze.</div>'}</div>
     </div>`);
+    const ctx = this.root.querySelector<HTMLCanvasElement>('.anchor-map canvas')?.getContext('2d');
+    if (ctx) {
+      this.ui.renderer.drawMoonTo(ctx, 0, 0, 600, 600);
+    }
   }
 
   private renderTrade() {

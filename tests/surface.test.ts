@@ -29,3 +29,24 @@ it('locates the last dusty field and distinguishes unmapped areas', () => {
   world.explore(1024, 2047, 3);
   expect(world.remainingDust().target).toBe(2047 * W + 1024);
 });
+
+it('distinguishes damaged, paused, scanning and depleted anchors even after victory', () => {
+  const g = new Game(new World(1, 1024, 1024));
+  g.victory = true;
+  const mega = g.spawn({ ...BUILDINGS.resonator, power: 0 }, 1024, 1024, 0);
+  mega.active = true;
+  mega.stage = 4;
+  mega.resonatorRadius = 320;
+  const anchors = Array.from({ length: 4 }, (_, n) => g.spawn(BUILDINGS.res_anchor, 1050 + n * 10, 1024, 0));
+  g.rebuildTopology();
+  anchors[0].damaged = true;
+  anchors[0].fuelTime = 80;
+  anchors[1].paused = true;
+  anchors[2].scanCooldown = 8;
+  anchors[2].fuelTime = 20;
+  step(g, 1 / 60);
+  expect(mega.status).toContain('1 beschädigt');
+  expect(mega.status).toContain('1 pausiert');
+  expect(mega.status).toContain('1 in Bereitschaft');
+  expect(mega.status).toContain('1 ohne Brennstoff');
+});

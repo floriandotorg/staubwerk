@@ -7,11 +7,11 @@ import { audio } from '../audio';
 import { buildingSprite } from '../render/sprites';
 import type { Renderer } from '../render/renderer';
 import type { Entity } from '../sim/entity';
-import { BOT_ITEM, type Game, idx } from '../sim/game';
+import { BOT_ITEM, type Game, RESONANCE_RADIUS, idx } from '../sim/game';
 import { MISSIONS } from '../sim/missions';
 import { POI_TYPES } from '../sim/pois';
 import { MODULES, moduleEffect, moduleSlots } from '../data/modules';
-import { availableRecipes, launchSatellite, repair, repairAll } from '../sim/systems';
+import { availableRecipes, FUEL_REACH, launchSatellite, repair, repairAll, sendsDustToStock } from '../sim/systems';
 import { DEPOSIT_ITEMS, H, MOON_TILES, TERRAIN_NAMES, W } from '../sim/world';
 import { $, chip, el, esc, fmt, fmtPower, fmtTime, icon, miniIcons } from './dom';
 import { Panels, type PanelName } from './panels';
@@ -179,7 +179,7 @@ export class UI {
       const rate = hist.length >= 7 ? (hist[hist.length - 1]! - hist[hist.length - 7]!) * MOON_TILES : 0;
       const left = MOON_TILES - g.world.sweptCount;
       const eta = rate > 0 ? left / rate : Infinity;
-      return `<b class="t">Das Ziel: den ganzen Mond fegen</b>${fmt(g.world.sweptCount)} von ${fmt(MOON_TILES)} Feldern sind sauber.<br>Kehrleistung zuletzt: ${rate > 0 ? `${fmt(rate)} Felder pro Minute` : 'noch keine'}<br>Bei diesem Tempo: ${eta === Infinity ? 'unendlich' : eta > 60 * 24 * 365 ? 'mehr als ein Jahr' : fmtTime(eta * 60)}. Bessere Kehrtechnik verkürzt das gewaltig.<br>Kartiert: ${((g.world.exploredCount / (MOON_TILES)) * 100).toFixed(2).replace('.', ',')}% der Oberfläche (blauer Ring).<br>Durch Meteoriten neu eingestaubt: ${fmt(g.redustedTotal)} Felder.<br><span class="desc">Klicken für Statistik.</span>`;
+      return `<b class="t">Das Ziel: den ganzen Mond fegen</b>${g.world.sweptCount.toLocaleString('de-DE')} von ${MOON_TILES.toLocaleString('de-DE')} Feldern sind sauber.<br>Kehrleistung zuletzt: ${rate > 0 ? `${fmt(rate)} Felder pro Minute` : 'noch keine'}<br>Bei diesem Tempo: ${eta === Infinity ? 'unendlich' : eta > 60 * 24 * 365 ? 'mehr als ein Jahr' : fmtTime(eta * 60)}. Bessere Kehrtechnik verkürzt das gewaltig.<br>Kartiert: ${((g.world.exploredCount / (MOON_TILES)) * 100).toFixed(2).replace('.', ',')}% der Oberfläche (blauer Ring).<br>Durch Meteoriten neu eingestaubt: ${fmt(g.redustedTotal)} Felder.<br><span class="desc">Klicken für Statistik.</span>`;
     }
     if (kind === 'clock') {
       const p = g.dayPhase();
@@ -889,6 +889,9 @@ export class UI {
         case 'trade':
           this.panels.open('trade');
           break;
+        case 'anchors':
+          this.panels.open('stats');
+          break;
         case 'research':
           this.panels.open('research');
           break;
@@ -1023,12 +1026,16 @@ export class UI {
         rows.push(`<dt>Brennstoff</dt><dd>${chip(def.fuel[0], def.fuel[1], false, true)} je ${def.speed} s</dd><dt>Restlaufzeit</dt><dd>${fmt(Math.max(0, e.fuelTime))} s</dd>`);
       }
       parts.push(`<div class="section"><div class="title">Kehrbetrieb</div><dl class="kv">${rows.join('')}</dl></div>`);
-      if (def.id !== 'nano_hive' && def.id !== 'qsweeper') {
+      if (!sendsDustToStock(def.id)) {
         parts.push(this.bufferSection(e));
       } else {
         parts.push('<div class="desc">Der Staub wird verdichtet und direkt ins Kolonielager teleportiert. Überschuss zerfällt.</div>');
       }
-      parts.push(this.powerSection(e));
+      if (def.power > 0) {
+        parts.push(this.powerSection(e));
+      } else if (def.id === 'res_anchor') {
+        parts.push(`<div class="section"><div class="title">Versorgung</div><div class="desc">Die Energie liefert der Resonator. Nullpunktzellen kommen per Band, aus dem Kernlager oder aus einem Außenlager im Umkreis von ${FUEL_REACH} Feldern.</div></div>`);
+      }
     } else if (k === 'house') {
       parts.push(this.houseSection(e));
     } else if (k === 'supply' || k === 'service') {
@@ -1105,6 +1112,9 @@ export class UI {
     }
 
     const btns: string[] = [];
+    if (k === 'mega' || def.id === 'res_anchor') {
+      btns.push('<button class="btn small" data-act="anchors">Ankernetz anzeigen</button>');
+    }
     if (e.damaged) {
       btns.push('<button class="btn small primary" data-act="repair">Reparieren (20% Baukosten)</button><button class="btn small" data-act="repairall">Alle reparieren</button>');
     }
@@ -1206,7 +1216,7 @@ export class UI {
   private megaSection(e: Entity): string {
     const stage = RESONATOR_STAGES[e.stage];
     if (!stage) {
-      return `<div class="section"><div class="title">Resonanz</div><div class="bar"><div style="width:${((e.resonatorRadius / Math.hypot(W, H)) * 100).toFixed(1)}%"></div></div><div class="desc">Radius der Reinigungswelle: ${fmt(e.resonatorRadius)} Felder</div></div>`;
+      return `<div class="section"><div class="title">Resonanz</div><div class="bar"><div style="width:${((e.resonatorRadius / RESONANCE_RADIUS) * 100).toFixed(1)}%"></div></div><div class="desc">Reinigungswelle · ${fmt(e.resonatorRadius)} von ${RESONANCE_RADIUS} Feldern</div></div>`;
     }
     const rows = stage.cost
       .map(([id, n]) => {
@@ -1244,11 +1254,12 @@ export class UI {
     $('#s-research').textContent = tech ? tech.name : 'Keine gewählt';
     $('#s-researchbar').style.width = tech ? `${(((g.researchProgress.get(tech.id) ?? 0) / g.techUnits(tech.id)) * 100).toFixed(1)}%` : '0%';
     const f = g.sweptFraction() * 100;
-    const digits = f < 0.1 ? 4 : f < 1 ? 3 : f < 10 ? 2 : 1;
-    $('#g-pct').innerHTML = `${(f < 100 ? Math.min(f, 99.9) : f).toFixed(digits).replace('.', ',')}<small>%</small>`;
+    const digits = f < 0.1 || (f >= 99.9 && f < 100) ? 4 : f < 1 ? 3 : f < 10 ? 2 : 1;
+    $('#g-pct').innerHTML = `${(f < 100 ? Math.min(f, 99.9999) : f).toFixed(digits).replace('.', ',')}<small>%</small>`;
     const hist = g.sweptHistory;
     const rate = hist.length >= 7 ? ((hist[hist.length - 1]! - hist[hist.length - 7]!) * MOON_TILES) : 0;
-    $('#g-sub').textContent = g.victory ? 'Der Mond ist sauber' : f >= 99 ? `Noch ${(MOON_TILES - g.world.sweptCount).toLocaleString('de-DE')} Felder` : `des Mondes gefegt, ${rate > 0 ? `+${fmt(rate)} Felder/min` : `${fmt(g.world.sweptCount)} Felder`}`;
+    const remaining = MOON_TILES - g.world.sweptCount;
+    $('#g-sub').textContent = remaining === 0 ? 'Der Mond ist sauber' : g.victory ? `${remaining.toLocaleString('de-DE')} ${remaining === 1 ? 'Feld' : 'Felder'} neu eingestaubt` : f >= 99 ? `Noch ${(MOON_TILES - g.world.sweptCount).toLocaleString('de-DE')} Felder` : `des Mondes gefegt, ${rate > 0 ? `+${fmt(rate)} Felder/min` : `${fmt(g.world.sweptCount)} Felder`}`;
     const day = g.daylight() > 0;
     $('#c-phase').textContent = day ? 'Mondtag' : 'Mondnacht';
     const phase = g.dayPhase();

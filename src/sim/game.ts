@@ -25,6 +25,7 @@ export const BOT_ITEM: Record<string, string> = {
 };
 
 export const LUNAR_DAY = 1200;
+export const RESONANCE_RADIUS = 320;
 export const HAND_RADIUS = 2.6;
 export const CORE_RADIUS_HQ = 30;
 export const CORE_RADIUS_DEPOT = 26;
