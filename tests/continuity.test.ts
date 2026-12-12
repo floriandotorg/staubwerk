@@ -29,6 +29,7 @@ it('restores a running colony and isolated fluid networks from an immutable snap
   g.recordProd(idx('steel'), 9);
   g.stats.launches = 3;
   const snapshot = serialize(g, { camX: 1024, camY: 1024, zoom: 26 });
+  snapshot.researchQueue.push('e3_kreep');
   g.stats.launches = 6;
   g.contracts[0].delivered = 11;
   const restored = await deserialize(snapshot, async () => {});
@@ -39,6 +40,8 @@ it('restores a running colony and isolated fluid networks from an immutable snap
   expect(restored.labs[0].labProject).toBe('e1_scan');
   expect(restored.labs[0].progress).toBeCloseTo(0.43);
   expect(restored.researchCurrent).toBe('e1_logistics');
+  expect(restored.researchQueue).toContain('e2_automation');
+  expect(restored.researchQueue.at(-1)).toBe('e3_kreep');
   expect(restored.stats.launches).toBe(3);
   expect(restored.contracts[0].delivered).toBe(2);
   expect(restored.contractId).toBe(9);

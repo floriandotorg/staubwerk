@@ -269,9 +269,13 @@ export const deserialize = async (data: SaveData, progress: (p: number, label: s
   g.stock.set(data.stock);
   g.produced.set(data.produced);
   data.unlocked.forEach((u) => g.unlocked.add(u));
-  g.researchCurrent = data.researchCurrent;
   g.researchProgress = new Map(data.researchProgress);
-  g.researchQueue = data.researchQueue;
+  if (data.researchCurrent) {
+    g.queueResearch(data.researchCurrent);
+  }
+  for (const id of data.researchQueue) {
+    g.queueResearch(id);
+  }
   for (const s of data.entities) {
     const def = BUILDINGS[s.def];
     if (!def) {

@@ -40,7 +40,7 @@ t('e2_windtrap', 'Sonnenwindfallen', 2, 80, ['e2_aluminium', 'e2_sci'], 'Gase di
 t('e2_sweep', 'Elektrostatische Bürsten', 2, 100, ['e1_sweep', 'e2_sci'], 'Kehrleistung +35%, Drohnentempo +20%.', undefined, ['sweep', 0.35]);
 t('e2_mining', 'Bohrkronen aus Titan', 2, 100, ['e2_sci'], 'Bergbau +30%.', undefined, ['mining', 0.3]);
 
-t('e3_kreep', 'KREEP-Verarbeitung', 3, 80, ['e2_polymer', 'e2_silicon'], 'Phosphat, Kalium, Seltene Erden und Thorium.', ['sci2']);
+t('e3_kreep', 'KREEP-Verarbeitung', 3, 80, ['e2_polymer', 'e2_silicon', 'e2_automation'], 'Phosphat, Kalium, Seltene Erden und Thorium.', ['sci2']);
 t('e3_pharma', 'Pharmazie', 3, 80, ['e3_kreep'], 'Pharmalabor und Medizin.', ['sci2']);
 t('e3_habitat3', 'Ingenieurstürme', 3, 100, ['e3_pharma', 'e2_habitat2'], 'Ingenieurswohntürme, Synthkaffee und Gemeinschaftsdome.', ['sci2']);
 t('e3_semis', 'Halbleiter', 3, 100, ['e2_silicon', 'e3_habitat3'], 'Halbleiterfab: Wafer und Schaltkreise.', ['sci2']);
@@ -62,8 +62,8 @@ t('e3_research', 'Laborautomation', 3, 200, ['e3_sci3'], 'Forschungsgeschwindigk
 
 t('e4_isotopes', 'Isotopentrennung', 4, 150, ['e3_sci3'], 'Deuterium und Helium-3.', ['sci3']);
 t('e4_cryo', 'Kryotechnik', 4, 150, ['e3_sci3'], 'Flüssighelium und Kryomodule.', ['sci3']);
-t('e4_supercond', 'Supraleitung', 4, 200, ['e4_cryo', 'e3_kreep'], 'Supraleiterbänder und Magnetbänder.', ['sci3']);
-t('e4_alloys', 'Hochleistungswerkstoffe', 4, 200, ['e3_sci3', 'e2_polymer'], 'Titanaluminid, Kohlefaser, Verbundplatten, Robotermontage.', ['sci3']);
+t('e4_supercond', 'Supraleitung', 4, 200, ['e4_cryo', 'e3_magnets'], 'Supraleiterbänder und Magnetbänder.', ['sci3']);
+t('e4_alloys', 'Hochleistungswerkstoffe', 4, 200, ['e3_sci3', 'e3_magnets'], 'Titanaluminid, Kohlefaser, Verbundplatten, Robotermontage.', ['sci3']);
 t('e4_fusion', 'Fusionsenergie', 4, 300, ['e4_supercond', 'e4_isotopes', 'e4_alloys'], 'Plasmaspulen, Fusionspellets und Fusionsreaktoren.', ['sci3']);
 t('e4_sci4', 'Fusionsdaten', 4, 200, ['e4_fusion'], 'Forschungspaket IV herstellen.', ['sci3']);
 t('e4_greenhouse', 'Gewächshäuser', 4, 250, ['e4_sci4', 'e3_habitat3'], 'Gemüse, Gourmetmenüs und Komfortmodule.');
@@ -78,8 +78,8 @@ t('e4_belts', 'Bandschmierung im Vakuum', 4, 300, ['e4_sci4'], 'Bandgeschwindigk
 t('e4_repair', 'Wartungsdrohnen', 4, 300, ['e4_hub'], 'Beschädigte Gebäude reparieren sich selbst, solange das Kernlager die Materialien hat.', undefined, ['repair', 1]);
 t('inf_mining', 'Tiefenprospektion', 4, 250, ['e2_mining', 'e4_sci4'], 'Endlos erforschbar: Bergbau +10% je Stufe. Jede Stufe kostet 50% mehr.', undefined, ['mining', 0.1], true);
 t('inf_sweep', 'Kehrtechnik', 4, 300, ['e4_sweep'], 'Endlos erforschbar: Kehrleistung +15% je Stufe. Jede Stufe kostet 50% mehr.', undefined, ['sweep', 0.15], true);
-t('e5_deepdrill', 'Mantelbohrung', 5, 300, ['e4_sci4', 'e4_alloys'], 'Mantelbohrer und Mantelschmelzen: Spinell und seltene Isotope.', ['sci4']);
-t('e5_nano', 'Nanomaterialien', 5, 300, ['e4_sci4'], 'Nanofabrik: Nanoröhren, Graphen, Aerogel.', ['sci4']);
+t('e5_deepdrill', 'Mantelbohrung', 5, 300, ['e4_habitat4'], 'Mantelbohrer und Mantelschmelzen: Spinell und seltene Isotope.', ['sci4']);
+t('e5_nano', 'Nanomaterialien', 5, 300, ['e4_habitat4'], 'Nanofabrik: Nanoröhren, Graphen, Aerogel.', ['sci4']);
 t('e5_qdots', 'Quantenpunkte', 5, 400, ['e5_nano', 'e5_deepdrill'], 'Quantenpunkte und photonische Chips.', ['sci4']);
 t('e5_meta', 'Metamaterialien', 5, 400, ['e5_qdots'], 'Metamaterial und Nano-Assembler.', ['sci4']);
 t('e5_sci5', 'Nanodaten', 5, 400, ['e5_meta'], 'Forschungspaket V herstellen.', ['sci4']);
@@ -94,7 +94,7 @@ t('inf_craft', 'Fertigungstechnik', 5, 400, ['e5_craft'], 'Endlos erforschbar: F
 t('e6_cosmic', 'Strahlungsfang', 6, 500, ['e5_sci5'], 'Kosmische Hochenergieteilchen einfangen.', ['sci5']);
 t('e6_accel', 'Teilchenbeschleunigung', 6, 600, ['e6_cosmic', 'e5_habitat5'], 'Antimaterie und seltsame Materie.', ['sci5']);
 t('e6_pressure', 'Höchstdruckphysik', 6, 600, ['e5_sci5'], 'Metallischer Wasserstoff.', ['sci5']);
-t('e6_timecrystal', 'Zeitkristalle', 6, 700, ['e6_cosmic'], 'Exotik-Reaktor und Zeitkristalle.', ['sci5']);
+t('e6_timecrystal', 'Zeitkristalle', 6, 700, ['e6_cosmic', 'e5_habitat5'], 'Exotik-Reaktor und Zeitkristalle.', ['sci5']);
 t('e6_sci6', 'Exotikdaten', 6, 700, ['e6_accel', 'e6_pressure', 'e6_timecrystal'], 'Forschungspaket VI herstellen.', ['sci5']);
 t('e6_casimir', 'Vakuumtechnik', 6, 800, ['e6_sci6'], 'Casimir-Platten, exotische Materie und Neutronium.');
 t('e6_qlab', 'Quantenlabor', 6, 800, ['e6_sci6'], 'Quantenlabore forschen 8x so schnell.');
