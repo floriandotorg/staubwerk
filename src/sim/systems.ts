@@ -320,7 +320,7 @@ const takeNearbyFuel = (g: Game, e: Entity, item: number, need: number): boolean
   return false;
 };
 
-const fuelHint = (fuel: string) => `Kein Brennstoff: ${ITEM_LIST[idx(fuel)]!.name} per Band oder Rohr, aus dem Kernlager oder aus einem Außenlager im Umkreis von ${FUEL_REACH} Feldern`;
+const fuelHint = (fuel: string) => `Kein Brennstoff. Liefere ${ITEM_LIST[idx(fuel)]!.name} per ${isFluid(idx(fuel)) ? 'Rohr' : 'Band'}, aus dem Kernlager oder aus einem Außenlager im Umkreis von ${FUEL_REACH} Feldern.`;
 
 const flushOutputs = (g: Game, e: Entity) => {
   if (e.outBuf.size === 0) {
@@ -1568,7 +1568,7 @@ const updateAlerts = (g: Game) => {
     }
   }
   if (damaged > 0) {
-    alert(g, 'damaged', `${damaged} beschädigte Gebäude warten auf Reparatur.`, 'warn');
+    alert(g, 'damaged', damaged === 1 ? 'Ein beschädigtes Gebäude wartet auf Reparatur.' : `${damaged} beschädigte Gebäude warten auf Reparatur.`, 'warn');
   }
 };
 

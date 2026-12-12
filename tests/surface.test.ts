@@ -49,4 +49,9 @@ it('distinguishes damaged, paused, scanning and depleted anchors even after vict
   expect(mega.status).toContain('1 pausiert');
   expect(mega.status).toContain('1 in Bereitschaft');
   expect(mega.status).toContain('1 ohne Brennstoff');
+  expect(anchors[3].status).toContain('per Band');
+  expect(anchors[3].status).not.toContain('Rohr');
+  g.time = 10;
+  step(g, 1);
+  expect(g.notices.some(n => n.text === 'Ein beschädigtes Gebäude wartet auf Reparatur.')).toBe(true);
 });
