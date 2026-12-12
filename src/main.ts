@@ -123,7 +123,9 @@ const loop = (now: number) => {
       const swept = handSweep(g, view.worldX, view.worldY, dt);
       audio.broom(swept > 0, Math.min(1, swept / 200));
     }
-    g.frame(dt, step);
+    if (ui.panels.current !== 'intro') {
+      g.frame(dt, step);
+    }
     renderer.draw(g, view, Math.min(0.1, dt));
     uiAcc += dt;
     if (uiAcc > 0.25) {

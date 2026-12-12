@@ -8,7 +8,8 @@ import { itemIconUrl } from '../render/icons';
 import { idx } from '../sim/game';
 import { isFluid } from '../sim/fluids';
 import { DECAYING, deliverContract, trade, tradePrice } from '../sim/systems';
-import { DEPOSIT_ITEMS, MOON_TILES } from '../sim/world';
+import { productionPlan } from '../sim/planner';
+import { DEPOSIT_ITEMS, MOON_TILES, W } from '../sim/world';
 import { $, chip, esc, fmt, fmtPower, fmtTime, icon, miniIcons } from './dom';
 import type { UI } from './ui';
 
@@ -158,6 +159,7 @@ export class Panels {
       if (item?.dataset.item && this.current !== 'codex') {
         this.openCodex(item.dataset.item);
       } else if (item?.dataset.item) {
+        $('#codex-detail').scrollTop = 0;
         this.codexItem = item.dataset.item;
         this.renderCodexDetail();
         this.renderCodexList();
@@ -206,10 +208,23 @@ export class Panels {
         break;
       }
       case 'codex':
+        $('#codex-detail').scrollTop = 0;
         this.codexItem = id;
         this.renderCodexDetail();
         this.renderCodexList();
         break;
+      case 'dust': {
+        const { target } = g.world.remainingDust();
+        if (target >= 0) {
+          this.close();
+          const view = this.ui.view;
+          view.camX = target % W + 0.5;
+          view.camY = Math.floor(target / W) + 0.5;
+          view.zoom = view.targetZoom = 28;
+          g.effects.push({ kind: 'pulse', x: view.camX, y: view.camY, t: 0, dur: 3, r: 4, color: '#f0c050' });
+        }
+        break;
+      }
       case 'plan':
         this.planRate = Number(id);
         this.renderCodexDetail();
@@ -493,11 +508,12 @@ export class Panels {
 
   private renderStats() {
     const g = this.game;
+    const dust = g.world.remainingDust();
     const swept = g.sweptHistory.map((v) => v * 100);
     const top = ITEM_LIST.map((it, n) => ({ it, rate: g.ratePerMin(n) })).filter((x) => x.rate > 0).sort((a, b) => b.rate - a.rate).slice(0, 14);
     const nets = g.nets.filter((n) => n.members.length > 0);
     this.frame('Statistik', `Spielzeit ${fmtTime(g.time)}`, `<div class="grid-2">
-      <div class="card"><h4>Gefegte Fläche</h4><div class="big num" style="font-family:var(--cond);font-size:40px;font-weight:700">${(g.sweptFraction() * 100).toFixed(4).replace('.', ',')}%</div><div class="desc">${fmt(g.world.sweptCount)} von ${fmt(MOON_TILES)} Feldern sauber, ${(g.world.exploredCount / (MOON_TILES) * 100).toFixed(2).replace('.', ',')}% kartiert</div>${this.sparkline(swept, '#d9a441')}</div>
+      <div class="card"><h4>Gefegte Fläche</h4><div class="big num" style="font-family:var(--cond);font-size:40px;font-weight:700">${(g.world.sweptCount < MOON_TILES ? Math.min(99.9999, g.sweptFraction() * 100) : 100).toFixed(4).replace('.', ',')}%</div><div class="desc">${fmt(g.world.sweptCount)} von ${fmt(MOON_TILES)} Feldern sauber, ${(g.world.exploredCount / (MOON_TILES) * 100).toFixed(2).replace('.', ',')}% kartiert</div>${this.sparkline(swept, '#d9a441')}<dl class="kv"><dt>Staub auf kartierten Feldern</dt><dd>${dust.mapped.toLocaleString('de-DE')}</dd><dt>Staub im unerforschten Gebiet</dt><dd>${dust.hidden.toLocaleString('de-DE')}</dd></dl>${dust.mapped ? '<button class="btn small" data-pact="dust">Staub auf der Karte zeigen</button>' : dust.hidden ? '<p class="desc">Mit Vermessungsmasten oder Satelliten kartieren.</p>' : ''}</div>
       <div class="card"><h4>Kolonie</h4><dl class="kv"><dt>Mondstaub gesammelt</dt><dd>${fmt(g.totalDustCollected)}</dd><dt>Gebäude errichtet</dt><dd>${fmt(g.stats.built)}</dd><dt>Gebäude aktuell</dt><dd>${fmt(g.entities.size)}</dd><dt>Technologien</dt><dd>${g.unlocked.size} / ${TECH_LIST.length}</dd><dt>Meteoriten eingeschlagen</dt><dd>${g.stats.meteorsHit}</dd><dt>Meteoriten abgefangen</dt><dd>${g.stats.meteorsStopped}</dd><dt>Raketenstarts</dt><dd>${g.stats.launches}</dd><dt>Fundstätten geborgen</dt><dd>${g.poisClaimed} / ${g.pois.length}</dd><dt>Neu eingestaubte Felder</dt><dd>${fmt(g.redustedTotal)}</dd></dl></div>
       <div class="card"><h4>Top-Produktion pro Minute</h4><table class="data"><tbody>${top.map(({ it, rate }) => `<tr><td><div class="item-cell" data-item="${it.id}">${icon(it.id)}${esc(it.name)}</div></td><td class="r">${fmt(rate, 1)}</td></tr>`).join('') || '<tr><td class="desc">Noch keine Produktion.</td></tr>'}</tbody></table></div>
       <div class="card"><h4>Stromnetze</h4>${nets.map((n, k) => `<div class="section"><div class="title"><span>Netz ${k + 1}, ${n.members.length} Gebäude</span><span class="${n.sat < 0.99 ? 'neg' : 'pos'}">${Math.round(n.sat * 100)}%</span></div><dl class="kv"><dt>Erzeugung</dt><dd>${fmtPower(n.gen)}</dd><dt>Bedarf</dt><dd>${fmtPower(n.demand)}</dd>${n.capacity > 0 ? `<dt>Akku</dt><dd>${fmt(n.charge / 1000)} / ${fmt(n.capacity / 1000)} MJ</dd>` : ''}</dl></div>`).join('') || '<div class="desc">Keine Netze.</div>'}</div>
@@ -651,42 +667,33 @@ export class Panels {
 
   private planner(target: string): string {
     const g = this.game;
-    const rows: string[] = [];
-    const raw = new Map<string, number>();
-    const pickRecipe = (id: string) => {
-      const options = recipesProducing(id).filter((r) => r.inputs.every(([i]) => i !== id));
-      return options.find((r) => g.isUnlocked(r.tech) && r.outputs[0]?.[0] === id) ?? options.find((r) => r.outputs[0]?.[0] === id) ?? options[0] ?? null;
-    };
-    const bestBuilding = (cat: string) => {
-      const defs = BUILDING_LIST.filter((b) => b.category === cat);
-      const unlocked = defs.filter((b) => g.isUnlocked(b.tech));
-      const pool = unlocked.length ? unlocked : defs;
-      return pool.reduce((a, b) => ((b.speed ?? 1) > (a.speed ?? 1) ? b : a), pool[0]!);
-    };
-    const craft = 1 + g.bonus('craftSpeed');
-    const visit = (id: string, perMin: number, depth: number, seen: Set<string>) => {
-      const r = pickRecipe(id);
-      const item = ITEMS[id]!;
-      if (!r || seen.has(id) || depth > 12 || ['dust', 'ilmenite', 'anorthosite', 'olivine', 'kreep', 'troilite', 'meteoric_iron', 'ice', 'mantle'].includes(id)) {
-        raw.set(id, (raw.get(id) ?? 0) + perMin);
-        rows.push(`<div class="need-row" style="grid-template-columns:24px 1fr auto;padding-left:${depth * 16}px" data-item="${id}">${icon(id)}<span>${esc(item.name)}</span><span class="num desc">${fmt(perMin, 1)}/min Rohstoff</span></div>`);
-        return;
-      }
-      const out = r.outputs.find(([o]) => o === id)!;
-      const yieldPer = out[1] * (out[2] ?? 1);
-      const crafts = perMin / yieldPer;
-      const b = bestBuilding(r.category);
-      const machines = (crafts * r.time) / 60 / ((b.speed ?? 1) * craft);
-      rows.push(`<div class="need-row" style="grid-template-columns:24px 1fr auto;padding-left:${depth * 16}px" data-item="${id}">${icon(id)}<span>${esc(item.name)} <span class="desc">${fmt(perMin, 1)}/min</span></span><span class="num">${fmt(machines, 1)} × ${esc(b.name)}</span></div>`);
-      const next = new Set(seen);
-      next.add(id);
-      for (const [inp, n] of r.inputs) {
-        visit(inp, crafts * n, depth + 1, next);
-      }
-    };
-    visit(target, this.planRate, 0, new Set());
+    const plan = productionPlan(target, this.planRate, tech => g.isUnlocked(tech), 1 + g.bonus('craftSpeed'));
+    const flows = (values: Map<string, number>) => [...values].map(([id, amount]) => chip(id, fmt(amount, amount < 1 ? 3 : 1))).join('');
+    let count = 0;
+    let power = 0;
+    const rows = plan.lines.map(({ building, recipe, machines, crafts }) => {
+      const needed = Math.ceil(machines - 1e-9);
+      count += needed;
+      power += needed * building.power;
+      const ready = g.isUnlocked(recipe.tech) && g.isUnlocked(building.tech);
+      const installed = g.machines.filter(e => e.recipe === recipe && e.def === building).length;
+      return `<div class="plan-line">
+        <div>${miniIcons(recipe.outputs)}</div>
+        <div><strong>${esc(recipe.name)}</strong><div class="desc">${fmt(crafts, 2)} Zyklen/min · ${fmt(100 * machines / needed, 1)} % Auslastung</div></div>
+        <div class="num">${fmt(needed)} × ${esc(building.name)}<div class="desc">${ready ? `${installed} eingerichtet` : 'Forschung fehlt'}</div></div>
+        <button class="btn small" data-pact="codex" data-id="b:${building.id}">Details</button>
+      </div>`;
+    });
     const rates = [1, 5, 10, 30, 60, 120];
-    return `<div class="section"><div class="title"><span>Produktionsrechner</span><span>${rates.map((r) => `<button class="btn small${r === this.planRate ? ' active' : ''}" data-pact="plan" data-id="${r}">${r}/min</button>`).join(' ')}</span></div><div class="desc">Benötigte Maschinen mit dem schnellsten verfügbaren Gebäude, ohne Module.</div><div style="margin-top:6px">${rows.join('')}</div><div class="desc" style="margin-top:6px">Rohstoffe gesamt: ${[...raw.entries()].map(([id, n]) => `${fmt(n, 1)} ${esc(ITEMS[id]!.name)}`).join(', ')} pro Minute</div></div>`;
+    return `<div class="section production-plan">
+      <h3>Produktionsrechner</h3>
+      <div class="btn-row">${rates.map(r => `<button class="btn small${r === this.planRate ? ' active' : ''}" data-pact="plan" data-id="${r}">${r}/min</button>`).join('')}</div>
+      <p class="desc">${plan.preview ? '<strong>Vorschau mit allen Technologien.</strong> ' : ''}Der Plan minimiert Maschinenzeit und rechnet je Rohstoff eine Sekunde an. Er nutzt Nebenprodukte und mittlere Erträge. Ohne Module, Abbau und Transport.</p>
+      <div class="plan-summary num">${count.toLocaleString('de-DE')} Maschinen · ${fmtPower(power)} Anschlussleistung</div>
+      <p>Rohstoffe pro Minute</p><div class="chips">${flows(plan.raw) || 'Keine'}</div>
+      ${plan.surplus.size ? `<p>Überschuss pro Minute</p><div class="chips">${flows(plan.surplus)}</div>` : ''}
+      <p>Fertigung</p>${rows.join('')}
+    </div>`;
   }
 
   private renderHelp() {

@@ -95,6 +95,26 @@ export class World {
     }
   }
 
+  remainingDust() {
+    let mapped = 0;
+    let hidden = 0;
+    let target = -1;
+    for (let n = 0; n < this.dust.length; ++n) {
+      if (!this.dust[n]) {
+        continue;
+      }
+      if (this.explored[n]) {
+        ++mapped;
+        if (target < 0) {
+          target = n;
+        }
+      } else {
+        ++hidden;
+      }
+    }
+    return { mapped, hidden, target };
+  }
+
   depositVisible(i: number) {
     return this.deposit[i]! > 0 && this.explored[i]! > 0 && this.dust[i]! < REVEAL_DUST && this.depositAmt[i]! > 0;
   }

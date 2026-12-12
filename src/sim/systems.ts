@@ -1000,7 +1000,9 @@ const updateField = (g: Game, e: Entity, dt: number, prod: number, offsets: Int1
     e.status = prod <= 0 ? (def.fuel && e.fuelTime <= 0 ? fuelHint(def.fuel[0]) : idleReason(g, e)) : full ? 'Staubspeicher voll: Band anschließen' : 'Umkreis sauber';
     return;
   }
-  let budget = (def.sweepRate ?? 100) * sweepBonus * prod * dt;
+  const available = (def.sweepRate ?? 100) * sweepBonus * prod * dt + e.sweepRemainder;
+  let budget = Math.floor(available);
+  e.sweepRemainder = available - budget;
   const cx = Math.floor(e.cx);
   const cy = Math.floor(e.cy);
   const total = offsets.length / 2;

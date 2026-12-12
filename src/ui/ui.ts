@@ -190,9 +190,16 @@ export class UI {
 
   private buildBuildbar() {
     const tabs = MENU_ORDER.map((m) => `<button class="tab" data-cat="${m.id}"><kbd>${m.key}</kbd>${m.name}</button>`).join('');
-    this.buildbarEl.innerHTML = `<div class="tabs">${tabs}</div><div class="tools-row" id="tools-row"></div>`;
+    this.buildbarEl.innerHTML = `<div class="tabs">${tabs}<button class="tab" data-locked aria-pressed="false">Gesperrte zeigen</button></div><div class="tools-row" id="tools-row"></div>`;
     this.buildbarEl.addEventListener('pointerdown', (ev) => {
       const t = ev.target as HTMLElement;
+      const toggle = t.closest('[data-locked]');
+      if (toggle) {
+        const show = this.buildbarEl.classList.toggle('show-locked');
+        toggle.textContent = show ? 'Gesperrte ausblenden' : 'Gesperrte zeigen';
+        toggle.setAttribute('aria-pressed', String(show));
+        return;
+      }
       const tab = t.closest<HTMLElement>('[data-cat]');
       if (tab?.dataset.cat) {
         audio.play('click');
@@ -1225,10 +1232,10 @@ export class UI {
     $('#s-researchbar').style.width = tech ? `${(((g.researchProgress.get(tech.id) ?? 0) / g.techUnits(tech.id)) * 100).toFixed(1)}%` : '0%';
     const f = g.sweptFraction() * 100;
     const digits = f < 0.1 ? 4 : f < 1 ? 3 : f < 10 ? 2 : 1;
-    $('#g-pct').innerHTML = `${f.toFixed(digits).replace('.', ',')}<small>%</small>`;
+    $('#g-pct').innerHTML = `${(f < 100 ? Math.min(f, 99.9) : f).toFixed(digits).replace('.', ',')}<small>%</small>`;
     const hist = g.sweptHistory;
     const rate = hist.length >= 7 ? ((hist[hist.length - 1]! - hist[hist.length - 7]!) * MOON_TILES) : 0;
-    $('#g-sub').textContent = g.victory ? 'Der Mond ist sauber' : `des Mondes gefegt, ${rate > 0 ? `+${fmt(rate)} Felder/min` : `${fmt(g.world.sweptCount)} Felder`}`;
+    $('#g-sub').textContent = g.victory ? 'Der Mond ist sauber' : f >= 99 ? `Noch ${(MOON_TILES - g.world.sweptCount).toLocaleString('de-DE')} Felder` : `des Mondes gefegt, ${rate > 0 ? `+${fmt(rate)} Felder/min` : `${fmt(g.world.sweptCount)} Felder`}`;
     const day = g.daylight() > 0;
     $('#c-phase').textContent = day ? 'Mondtag' : 'Mondnacht';
     const phase = g.dayPhase();

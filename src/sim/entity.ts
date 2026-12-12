@@ -60,6 +60,7 @@ export class Entity {
 
   bots: Bot[] = [];
   scanIdx = 0;
+  sweepRemainder = 0;
   scanCooldown = 0;
   dustUnits = 0;
   depositTiles: number[] = [];

@@ -1446,3 +1446,192 @@ table.data th.r {
     font-size: 11px;
   }
 }
+
+.production-plan {
+  border-top: 1px solid var(--line-2);
+  margin-top: 20px;
+}
+
+.production-plan p {
+  margin: 12px 0 6px;
+}
+
+.plan-summary {
+  font: 600 19px var(--cond);
+  color: var(--amber);
+  margin: 10px 0;
+}
+
+.plan-line {
+  display: grid;
+  grid-template-columns: minmax(36px, auto) 1fr 1fr auto;
+  align-items: center;
+  gap: 12px;
+  padding: 9px 0;
+  border-top: 1px solid var(--line);
+}
+
+.plan-line .mini-icons {
+  flex-wrap: wrap;
+  max-width: 62px;
+}
+
+.tabs {
+  flex-wrap: wrap;
+}
+
+.tab[data-locked] {
+  margin-left: auto;
+  color: var(--earth);
+}
+
+#buildbar:not(.show-locked) .locked {
+  display: none;
+}
+
+.tools-row {
+  overflow-y: auto;
+  max-height: min(28vh, 260px);
+  scrollbar-color: var(--gold) transparent;
+}
+
+.bbtn {
+  width: 88px;
+  height: 78px;
+  justify-content: start;
+}
+
+.bbtn canvas,
+.bbtn .glyph {
+  width: 42px;
+  height: 42px;
+}
+
+.bbtn span {
+  font-size: 11.5px;
+  max-width: 82px;
+  white-space: normal;
+  hyphens: auto;
+  overflow-wrap: anywhere;
+  margin-block: auto;
+}
+
+.stat > div {
+  min-width: 0;
+}
+
+.pop-dots {
+  flex-wrap: wrap;
+  max-width: 140px;
+  gap: 2px 6px;
+}
+
+#s-power {
+  white-space: normal;
+}
+
+#toasts {
+  bottom: min(38vh, 330px);
+}
+
+@media (max-width: 1400px) {
+  .menu-btns button span {
+    display: none;
+  }
+
+  .menu-btns button {
+    min-width: 23px;
+  }
+
+  #gauge {
+    gap: 6px;
+    padding: 6px 10px;
+  }
+
+  #gauge > div {
+    min-width: 0;
+  }
+
+  #gauge .sub {
+    max-width: 146px;
+    white-space: normal;
+  }
+
+  #gauge canvas {
+    width: 44px;
+    height: 44px;
+  }
+
+  #gauge .big {
+    font-size: 26px;
+  }
+
+  .tab {
+    padding: 6px;
+  }
+}
+
+@media (max-width: 1240px) {
+  #hud-top {
+    grid-template-columns: 1fr auto;
+    gap: 5px;
+  }
+
+  .right-cluster {
+    grid-column: 1 / -1;
+    justify-self: stretch;
+    align-items: center;
+  }
+
+  .clock {
+    margin-left: auto;
+    order: 2;
+    padding: 4px 8px;
+  }
+
+  .clock canvas {
+    width: 26px;
+    height: 26px;
+  }
+
+  .menu-btns {
+    order: 3;
+  }
+
+  .menu-btns button {
+    min-width: 30px;
+  }
+
+  #missions, #inspector {
+    top: 130px;
+    max-height: calc(100vh - 400px);
+    overflow-y: auto;
+  }
+
+  .tabs {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+  }
+
+  .tab[data-locked] {
+    grid-column: 1 / -1;
+    width: 100%;
+    padding: 2px;
+  }
+
+  .tab.on {
+    background: var(--gold-soft);
+  }
+
+  .bbtn {
+    width: 82px;
+  }
+
+  .grid-2 > * {
+    min-width: 0;
+  }
+
+  .spark {
+    max-width: 100%;
+  }
+}
