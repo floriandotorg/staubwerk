@@ -50,6 +50,7 @@ export class Entity {
   recipe: RecipeDef | null = null;
   progress = 0;
   crafting = false;
+  labProject: string | null = null;
   inBuf = new Map<number, number>();
   outBuf = new Map<number, number>();
   outPorts: Entity[] = [];

@@ -529,7 +529,8 @@ const updateMiner = (g: Game, e: Entity, dt: number) => {
 };
 
 const updateLab = (g: Game, e: Entity, dt: number) => {
-  const tech = g.researchCurrent ? TECHS[g.researchCurrent] : null;
+  const project = e.labProject ?? g.researchCurrent;
+  const tech = project ? TECHS[project] : null;
   const prod = productivity(g, e);
   if (!tech) {
     e.status = 'Keine Forschung gewählt';
@@ -549,6 +550,7 @@ const updateLab = (g: Game, e: Entity, dt: number) => {
       g.recordCons(i, 1);
     }
     e.crafting = true;
+    e.labProject = tech.id;
   }
   if (prod <= 0) {
     e.status = idleReason(g, e);
@@ -562,6 +564,10 @@ const updateLab = (g: Game, e: Entity, dt: number) => {
   if (e.progress >= 1) {
     e.progress = 0;
     e.crafting = false;
+    e.labProject = null;
+    if (g.unlocked.has(tech.id)) {
+      return;
+    }
     e.prodAcc += fx.prod;
     const extra = e.prodAcc >= 1 ? 1 : 0;
     e.prodAcc -= extra;

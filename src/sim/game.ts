@@ -629,7 +629,7 @@ export class Game {
     this.topologyDirty = true;
   }
 
-  upgradeHouse(e: Entity): string | null {
+  upgradeIssue(e: Entity): string | null {
     const def = e.def;
     if (def.kind !== 'house' || !def.upgradeTo) {
       return 'Höchste Stufe erreicht';
@@ -638,8 +638,11 @@ export class Game {
     if (!this.isUnlocked(next.tech)) {
       return `Benötigt Forschung: ${TECHS[next.tech ?? '']?.name ?? ''}`;
     }
-    if (!this.houseReady(e)) {
-      return 'Alle Bedürfnisse müssen zu 80% erfüllt sein';
+    if (!e.needSat.length || e.needSat.some(value => value < 0.8)) {
+      return 'Alle Bedürfnisse müssen zu mindestens 80 % erfüllt sein.';
+    }
+    if (e.residents < (def.residents ?? 0) * 0.9) {
+      return 'Mindestens 90 % der Wohnplätze müssen belegt sein.';
     }
     const tier = def.houseTier ?? 1;
     if (this.wfReq[tier]! > 0 && this.wfAvail[tier]! - e.residents < this.wfReq[tier]!) {
@@ -649,11 +652,17 @@ export class Game {
     if (site && site.length === 0) {
       return 'Außerhalb des Kernlagers: Für den Ausbau muss ein Außenlager mit Baumaterial in der Nähe stehen.';
     }
-    const missing = this.missingCost(next.cost, next.credits, site);
-    if (missing) {
-      return missing;
+    return this.missingCost(next.cost, next.credits, site);
+  }
+
+  upgradeHouse(e: Entity): string | null {
+    const issue = this.upgradeIssue(e);
+    if (issue) {
+      return issue;
     }
-    this.pay(next.cost, next.credits, site);
+    const tier = e.def.houseTier ?? 1;
+    const next = building(e.def.upgradeTo!);
+    this.pay(next.cost, next.credits, this.siteFor(next, e.cx, e.cy));
     this.wfAvail[tier] = this.wfAvail[tier]! - e.residents;
     e.def = next;
     e.needSat = POP_TIERS[(next.houseTier ?? 1) - 1]!.needs.map(() => 0.5);
@@ -663,7 +672,7 @@ export class Game {
   }
 
   houseReady(e: Entity): boolean {
-    return e.needSat.length > 0 && e.needSat.every((s) => s >= 0.8) && e.residents >= (e.def.residents ?? 0) * 0.9;
+    return this.upgradeIssue(e) === null;
   }
 
   rebuildTopology() {
@@ -1026,8 +1035,8 @@ export class Game {
     return this.unlocked.has(id);
   }
 
-  queueResearch(id: string) {
-    if (this.unlocked.has(id)) {
+  queueResearch(id: string, priority = false) {
+    if (!TECHS[id] || this.unlocked.has(id)) {
       return;
     }
     const path: string[] = [];
@@ -1039,8 +1048,20 @@ export class Game {
       path.push(t);
     };
     visit(id);
-    this.researchQueue = path;
-    this.researchCurrent = path[0] ?? null;
+    this.researchQueue = [...new Set(priority ? [...path, ...this.researchQueue] : [...this.researchQueue, ...path])];
+    this.researchCurrent = this.researchQueue[0] ?? null;
+  }
+
+  removeResearch(id: string) {
+    const kept = new Set(this.unlocked);
+    this.researchQueue = this.researchQueue.filter(project => {
+      if (project === id || !TECHS[project].prereqs.every(p => kept.has(p))) {
+        return false;
+      }
+      kept.add(project);
+      return true;
+    });
+    this.researchCurrent = this.researchQueue[0] ?? null;
   }
 
   completeResearch(id: string) {

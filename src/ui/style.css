@@ -1635,3 +1635,127 @@ table.data th.r {
     max-width: 100%;
   }
 }
+
+.research-nav {
+  position: relative;
+  display: grid;
+  grid-template-columns: 1fr 1.6fr 1.1fr;
+  gap: 8px;
+  margin-bottom: 16px;
+  z-index: 4;
+}
+
+.research-nav > * {
+  min-width: 0;
+}
+
+.research-nav select, #tech-results {
+  color: var(--text);
+  background: #232934;
+  border: 1px solid var(--line-2);
+  border-radius: 4px;
+  font: 500 14px var(--body);
+  padding: 6px;
+}
+
+#tech-results {
+  position: absolute;
+  top: 100%;
+  left: 27%;
+  width: 43%;
+  max-height: 45vh;
+  overflow: auto;
+  box-shadow: 0 8px 24px #0009;
+}
+
+#tech-results button {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  text-align: left;
+  background: transparent;
+  border: 0;
+  width: 100%;
+  padding: 9px;
+  cursor: pointer;
+}
+
+#tech-results small {
+  color: var(--earth);
+}
+
+#tech-results button:hover {
+  background: var(--gold-soft);
+}
+
+.modal.research .tech-detail {
+  top: 112px;
+}
+
+.tech {
+  height: 76px;
+}
+
+.tech.locked {
+  opacity: 0.8;
+}
+
+.tech .tmeta {
+  gap: 2px;
+}
+
+.tech .tstate {
+  color: var(--amber);
+  margin-left: auto;
+}
+
+@media (max-width: 960px) {
+  .modal.research .body {
+    margin-right: 278px;
+  }
+
+  .modal.research .tech-detail {
+    width: 268px;
+  }
+
+  .modal.research .head .sub {
+    font-size: 12px;
+  }
+}
+
+#research-route {
+  margin-right: 350px;
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+  font: 600 15px var(--cond);
+  color: var(--earth);
+}
+
+.route-list {
+  display: flex;
+  gap: 6px;
+  padding: 8px 0;
+  white-space: nowrap;
+  overflow-x: auto;
+  scrollbar-color: var(--gold) transparent;
+}
+
+.tech-detail .btn {
+  margin-bottom: 4px;
+}
+
+@media (max-width: 1080px) {
+  .grid-3 {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .codex {
+    grid-template-columns: 220px minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 960px) {
+  #research-route {
+    margin-right: 278px;
+  }
+}

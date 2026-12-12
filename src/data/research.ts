@@ -108,7 +108,7 @@ t('e7_sci7', 'Quantendaten', 7, 1000, ['e7_coherence', 'e7_zpe'], 'Forschungspak
 t('e7_qsweep', 'Quanten-Entstaubung', 7, 1500, ['e7_sci7'], 'Quantenfeld-Emitter und Quanten-Entstauber.');
 t('e7_anchor', 'Raumzeitverankerung', 7, 1500, ['e7_sci7'], 'Dimensionsanker.');
 t('e7_qmodule', 'Quantenmodule', 7, 1200, ['e7_sci7', 'e5_modules'], 'Module, die Tempo und Ertrag zugleich steigern.');
-t('e7_resonator', 'Selene-Resonator', 7, 3000, ['e7_qsweep', 'e7_anchor'], 'Das Ziel von allem: den ganzen Mond auf einmal reinigen.');
+t('e7_resonator', 'Selene-Resonator', 7, 3000, ['e7_qsweep', 'e7_anchor'], 'Errichte den Resonator und verteile Anker über den Mond. Jeder Anker braucht Nullpunktzellen und reinigt einen Radius von 320 Feldern.');
 
 t('inf_quantum', 'Quantenkehrfeld', 7, 800, ['e7_qsweep'], 'Endlos erforschbar: Kehrleistung +30% je Stufe.', undefined, ['sweep', 0.3], true);
 

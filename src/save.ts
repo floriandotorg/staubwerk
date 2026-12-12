@@ -33,6 +33,7 @@ interface SavedEntity {
   resonatorRadius: number;
   progress: number;
   crafting: boolean;
+  labProject?: string | null;
   totalCrafted: number;
   modules?: string[];
   channel?: number;
@@ -136,6 +137,7 @@ export const serialize = (g: Game, cam: { camX: number; camY: number; zoom: numb
       resonatorRadius: e.resonatorRadius,
       progress: e.progress,
       crafting: e.crafting,
+      labProject: e.labProject,
       totalCrafted: e.totalCrafted,
       modules: e.modules,
       channel: e.channel,
@@ -252,6 +254,7 @@ export const deserialize = async (data: SaveData, progress: (p: number, label: s
     e.resonatorRadius = s.resonatorRadius;
     e.progress = s.progress;
     e.crafting = s.crafting;
+    e.labProject = e.def.kind === 'lab' && e.crafting ? s.labProject ?? g.researchCurrent : null;
     e.totalCrafted = s.totalCrafted;
     e.modules = s.modules ?? [];
     e.channel = s.channel ?? 1;

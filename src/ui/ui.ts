@@ -1184,8 +1184,8 @@ export class UI {
     if (def.upgradeTo) {
       const next = BUILDINGS[def.upgradeTo]!;
       const unlocked = g.isUnlocked(next.tech);
-      const ready = g.houseReady(e);
-      parts.push(`<div class="section"><div class="title">Ausbau zu ${esc(next.name)}</div>${unlocked ? '' : `<div class="desc neg">Benötigt Forschung: ${esc(TECHS[next.tech ?? '']?.name ?? '')}</div>`}<div class="chips">${next.cost.map(([id, n]) => chip(id, n, g.stock[idx(id)]! < n, true)).join('')}<span class="chip plain">◈ ${fmt(next.credits)}</span></div><div class="desc">${ready ? 'Alle Bedürfnisse sind erfüllt.' : 'Alle Bedürfnisse müssen zu 80% erfüllt und das Haus voll bewohnt sein.'}</div><div class="btn-row"><button class="btn small primary" data-act="upgrade" ${unlocked && ready ? '' : 'disabled'}>Ausbauen</button><button class="btn small" data-act="upgradeall" ${unlocked ? '' : 'disabled'}>Alle bereiten ausbauen</button></div></div>`);
+      const issue = g.upgradeIssue(e);
+      parts.push(`<div class="section"><div class="title">Ausbau zu ${esc(next.name)}</div><div class="chips">${next.cost.map(([id, n]) => chip(id, n, g.stock[idx(id)]! < n, true)).join('')}<span class="chip plain">◈ ${fmt(next.credits)}</span></div><div class="desc">${esc(issue ?? 'Alle Voraussetzungen sind erfüllt.')}</div><div class="btn-row"><button class="btn small primary" data-act="upgrade" ${issue ? 'disabled' : ''}>Ausbauen</button><button class="btn small" data-act="upgradeall" ${unlocked ? '' : 'disabled'}>Alle bereiten ausbauen</button></div></div>`);
     }
     return parts.join('');
   }

@@ -18,9 +18,9 @@ export type PanelName = 'research' | 'storage' | 'colony' | 'stats' | 'trade' | 
 const CATEGORY_BUILDINGS = (cat: string) => BUILDING_LIST.filter((b) => b.category === cat).map((b) => b.name);
 
 const NODE_W = 190;
-const NODE_H = 64;
+const NODE_H = 76;
 const COL_W = 236;
-const ROW_H = 76;
+const ROW_H = 90;
 
 export class Panels {
   readonly ui: UI;
@@ -174,12 +174,16 @@ export class Panels {
         this.close();
         break;
       case 'tech':
-        this.selectedTech = id;
-        this.renderTechDetail();
-        this.updateResearch();
+        this.focusTech(id);
         break;
+      case 'priority':
+      case 'cancel-project':
       case 'research':
-        g.queueResearch(id);
+        if (act === 'cancel-project') {
+          g.removeResearch(id);
+        } else {
+          g.queueResearch(id, act === 'priority');
+        }
         this.updateResearch();
         this.renderTechDetail();
         break;
@@ -320,7 +324,7 @@ export class Panels {
       }
       x += cols * COL_W + 40;
     }
-    const width = x;
+    const width = x - 40;
     const height = 44 + (maxRow + 1) * ROW_H + 20;
     const lines: string[] = [];
     for (const t of TECH_LIST) {
@@ -345,48 +349,110 @@ export class Panels {
       const [nx, ny] = pos.get(t.id)!;
       return `<div class="tech" data-pact="tech" data-id="${t.id}" style="left:${nx}px;top:${ny}px"><div class="tname">${esc(t.name)}</div><div class="tmeta">${t.packs.map((p) => `<img src="${itemIconUrl(p)}" alt="">`).join('')}<span class="num">${t.repeatable ? '∞ ' : ''}${t.units}×</span><span class="tstate"></span></div><div class="tbar"><div></div></div></div>`;
     }).join('');
-    this.frame('Forschung', 'Mausrad oder Ziehen verschiebt den Baum. Fehlende Voraussetzungen werden automatisch vorgemerkt.', `<div class="tree" style="width:${width}px;height:${height}px"><svg width="${width}" height="${height}">${lines.join('')}</svg>${eraLabels}${nodes}</div>`, 'research');
-    const modal = this.root.querySelector('.modal');
-    modal?.insertAdjacentHTML('beforeend', '<div class="tech-detail" id="tech-detail"></div>');
-    const body = this.root.querySelector<HTMLElement>('.modal .body');
-    if (body) {
-      body.addEventListener('wheel', (ev) => {
+    this.frame('Forschung', 'Ziehen verschiebt den Baum. Fehlende Voraussetzungen werden automatisch eingeplant.', `<div class="tree" style="width:${width}px;height:${height}px"><svg width="${width}" height="${height}">${lines.join('')}</svg>${eraLabels}${nodes}</div>`, 'research');
+    const body = $('.modal .body');
+    const eras = Object.entries(ERA_NAMES).map(([era, name]) => `<option value="${era}">${era} · ${esc(name)}</option>`).join('');
+    body.insertAdjacentHTML('beforebegin', `<div class="research-nav">
+      <select id="era-jump" aria-label="Zeitalter">${eras}</select>
+      <input type="search" id="tech-search" placeholder="Technik, Gebäude oder Rezept suchen">
+      <select id="tech-queue" aria-label="Forschungsplan"></select>
+      <div id="tech-results" hidden></div></div>`);
+    $('.modal').insertAdjacentHTML('beforeend', '<div class="tech-detail" id="tech-detail"></div>');
+    body.insertAdjacentHTML('afterend', '<div id="research-route"></div>');
+    const era = $<HTMLSelectElement>('#era-jump');
+    const queue = $<HTMLSelectElement>('#tech-queue');
+    const search = $<HTMLInputElement>('#tech-search');
+    const results = $('#tech-results');
+    era.onchange = () => {
+      const techs = TECH_LIST.filter(t => t.era === Number(era.value));
+      const first = techs.find(t => this.game.techAvailable(t.id)) ?? techs[0];
+      this.focusTech(first.id);
+    };
+    queue.onchange = () => {
+      if (queue.value) {
+        this.focusTech(queue.value);
+        queue.value = '';
+      }
+    };
+    search.oninput = () => {
+      const q = search.value.toLowerCase().trim();
+      results.hidden = !q;
+      const matches = TECH_LIST.filter(t => t.name.toLowerCase().includes(q)
+        || BUILDING_LIST.some(b => b.tech === t.id && b.name.toLowerCase().includes(q))
+        || RECIPE_LIST.some(r => r.tech === t.id && r.name.toLowerCase().includes(q)));
+      results.innerHTML = matches.map(t => `<button data-pact="tech" data-id="${t.id}">${esc(t.name)}<small>${ERA_NAMES[t.era]}</small></button>`).join('') || '<p>Keine Treffer</p>';
+    };
+    search.onkeydown = ev => {
+      if (ev.key === 'Escape') {
+        results.hidden = true;
+      }
+      const id = results.querySelector<HTMLElement>('button')?.dataset.id;
+      if (ev.key === 'Enter' && id && !results.hidden) {
+        this.focusTech(id);
+        search.blur();
+      }
+    };
+    search.onblur = () => {
+      results.hidden = true;
+    };
+    body.addEventListener('wheel', ev => {
+      if (!ev.shiftKey && Math.abs(ev.deltaX) < 1) {
         ev.preventDefault();
-        body.scrollLeft += ev.deltaY + ev.deltaX;
-      }, { passive: false });
-      let drag: { x: number; y: number; sl: number; st: number } | null = null;
-      body.addEventListener('pointerdown', (ev) => {
-        if ((ev.target as HTMLElement).closest('.tech')) {
-          return;
-        }
-        drag = { x: ev.clientX, y: ev.clientY, sl: body.scrollLeft, st: body.scrollTop };
-        body.style.cursor = 'grabbing';
-      });
-      window.addEventListener('pointermove', (ev) => {
-        if (drag) {
-          body.scrollLeft = drag.sl - (ev.clientX - drag.x);
-          body.scrollTop = drag.st - (ev.clientY - drag.y);
-        }
-      });
-      window.addEventListener('pointerup', () => {
-        drag = null;
-        body.style.cursor = '';
-      });
-    }
-    if (!this.selectedTech) {
-      this.selectedTech = this.game.researchCurrent ?? TECH_LIST.find((t) => this.game.techAvailable(t.id))?.id ?? null;
-    }
+        body.scrollLeft += ev.deltaY;
+      }
+    }, { passive: false });
+    let drag: { x: number; y: number; sl: number; st: number } | null = null;
+    body.onpointerdown = ev => {
+      if (ev.target instanceof Element && ev.target.closest('.tech')) {
+        return;
+      }
+      body.setPointerCapture(ev.pointerId);
+      drag = { x: ev.clientX, y: ev.clientY, sl: body.scrollLeft, st: body.scrollTop };
+      body.style.cursor = 'grabbing';
+    };
+    body.onpointermove = ev => {
+      if (drag) {
+        body.scrollLeft = drag.sl - (ev.clientX - drag.x);
+        body.scrollTop = drag.st - (ev.clientY - drag.y);
+      }
+    };
+    body.onlostpointercapture = () => {
+      drag = null;
+      body.style.cursor = '';
+    };
+    this.focusTech(this.game.researchCurrent ?? this.selectedTech ?? TECH_LIST.find(t => this.game.techAvailable(t.id))?.id ?? TECH_LIST[0].id);
+  }
+
+  private focusTech(id: string) {
+    this.selectedTech = id;
+    $('#tech-results').hidden = true;
+    $<HTMLInputElement>('#tech-search').value = '';
+    $<HTMLSelectElement>('#era-jump').value = String(TECHS[id].era);
+    const body = $('.modal .body');
+    const node = $(`.tech[data-id="${id}"]`);
+    const visible = Math.max(1, Math.floor(body.clientWidth / COL_W));
+    body.scrollLeft = node.offsetLeft - Math.floor(visible / 2) * COL_W - 20;
+    body.scrollTop = node.offsetTop - (body.clientHeight - NODE_H) / 2;
     this.updateResearch();
     this.renderTechDetail();
-    const focus = this.game.researchCurrent ?? this.selectedTech;
-    const node = focus ? this.root.querySelector<HTMLElement>(`.tech[data-id="${focus}"]`) : null;
-    if (node && body) {
-      body.scrollLeft = Math.max(0, node.offsetLeft - body.clientWidth / 2 + NODE_W / 2);
-    }
+    $('#tech-detail').scrollTop = 0;
   }
 
   private updateResearch() {
     const g = this.game;
+    const queue = $<HTMLSelectElement>('#tech-queue');
+    const key = g.researchQueue.join(',');
+    if (queue.dataset.key !== key) {
+      queue.dataset.key = key;
+      queue.innerHTML = `<option value="">Forschungsplan · ${g.researchQueue.length}</option>` + g.researchQueue.map((id, n) => `<option value="${id}">${n + 1}. ${esc(TECHS[id].name)}</option>`).join('');
+      queue.disabled = !key;
+      const route = g.researchQueue.length ? g.researchQueue : TECH_LIST.filter(t => g.techAvailable(t.id)).map(t => t.id);
+      $('#research-route').innerHTML = `<div>${key ? 'Forschungsplan' : 'Jetzt verfügbar'}</div><div class="route-list">${route.map((id, n) => `<button class="btn small" data-pact="tech" data-id="${id}">${key ? `${n + 1} · ` : ''}${esc(TECHS[id].name)}</button>`).join('')}</div>`;
+      this.renderTechDetail();
+    }
+    this.root.querySelectorAll<HTMLElement>('#research-route button').forEach(button => {
+      button.classList.toggle('active', button.dataset.id === this.selectedTech);
+    });
     this.root.querySelectorAll<HTMLElement>('.tech').forEach((n) => {
       const id = n.dataset.id ?? '';
       const t = TECHS[id]!;
@@ -407,14 +473,16 @@ export class Panels {
       const st = n.querySelector<HTMLElement>('.tstate');
       if (st) {
         const level = g.techLevels.get(id) ?? 0;
-        st.textContent = done ? 'erforscht' : g.researchQueue.includes(id) ? `Warteschlange ${g.researchQueue.indexOf(id) + 1}` : t.repeatable && level > 0 ? `Stufe ${level}` : '';
+        st.textContent = done ? 'erforscht' : g.researchQueue.includes(id) ? `#${g.researchQueue.indexOf(id) + 1}` : t.repeatable && level > 0 ? `Stufe ${level}` : '';
       }
     });
     this.root.querySelectorAll<SVGPathElement>('path[data-edge]').forEach((p) => {
-      const [, to] = (p.dataset.edge ?? '').split('>');
+      const [from, to] = (p.dataset.edge ?? '').split('>');
       const done = to ? g.unlocked.has(to) : false;
       const avail = to ? g.techAvailable(to) : false;
-      p.setAttribute('stroke', done ? 'rgba(143,207,138,0.5)' : avail ? 'rgba(217,164,65,0.55)' : 'rgba(216,211,200,0.14)');
+      const highlight = from === this.selectedTech || to === this.selectedTech;
+      p.setAttribute('stroke-width', highlight ? '2.5' : '1.5');
+      p.setAttribute('stroke', highlight ? '#f0c050' : done ? 'rgba(143,207,138,0.5)' : avail ? 'rgba(217,164,65,0.55)' : 'rgba(216,211,200,0.14)');
     });
   }
 
@@ -438,11 +506,13 @@ export class Panels {
     const unitTime = TECH_UNIT_TIME[t.era] ?? 10;
     box.innerHTML = `<h2 style="font-size:20px">${esc(t.name)}</h2><div class="desc">${ERA_NAMES[t.era]}</div><p class="desc" style="color:var(--text)">${esc(t.desc)}</p>
       <div class="section"><div class="title">Kosten</div><div class="chips">${t.packs.map((p) => chip(p, g.techUnits(id), false, true)).join('')}</div><div class="desc">${g.techUnits(id)} Einheiten zu je ${unitTime} s Laborzeit${done ? '' : `, ${fmt(progress)} erledigt`}</div></div>
-      ${t.prereqs.length ? `<div class="section"><div class="title">Voraussetzungen</div><div class="desc">${t.prereqs.map((p) => `<span class="${g.unlocked.has(p) ? 'pos' : 'neg'}">${esc(TECHS[p]!.name)}</span>`).join(', ')}</div></div>` : ''}
+      ${t.prereqs.length ? `<div class="section"><div class="title">Voraussetzungen</div><div class="desc">${t.prereqs.map((p) => `<button class="btn small ${g.unlocked.has(p) ? 'pos' : ''}" data-pact="tech" data-id="${p}">${esc(TECHS[p]!.name)}</button>`).join(' ')}</div></div>` : ''}
       ${buildings.length ? `<div class="section"><div class="title">Gebäude</div><div class="desc" style="color:var(--text)">${buildings.map((b) => esc(b.name)).join(', ')}</div></div>` : ''}
       ${recipes.length ? `<div class="section"><div class="title">Rezepte</div><div class="recipe-list">${recipes.map((r) => `<div class="recipe" style="cursor:default">${miniIcons(r.inputs)}<span class="arrow">▸</span>${miniIcons(r.outputs)}</div>`).join('')}</div></div>` : ''}
       ${t.bonus ? `<div class="section"><div class="title">Bonus</div><div class="pos">${esc(t.desc)}</div></div>` : ''}
-      <div class="btn-row">${done ? '<span class="pos">Erforscht</span>' : `<button class="btn primary" data-pact="research" data-id="${id}">${g.techAvailable(id) ? 'Erforschen' : 'Mit Voraussetzungen vormerken'}</button>`}</div>`;
+      <div class="btn-row">${done ? '<span class="pos">Erforscht</span>' : g.researchQueue.includes(id)
+        ? `${g.researchCurrent === id ? '<span class="pos">In Arbeit</span>' : `<button class="btn small" data-pact="priority" data-id="${id}">Vorziehen</button>`}<button class="btn small" data-pact="cancel-project" data-id="${id}">Mit Folgeprojekten entfernen</button>`
+        : `<button class="btn primary" data-pact="research" data-id="${id}">${g.researchCurrent ? 'An Plan anhängen' : g.techAvailable(id) ? 'Erforschen' : 'Mit Voraussetzungen vormerken'}</button>`}</div>`;
   }
 
   private renderStorage() {
