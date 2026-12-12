@@ -1,8 +1,3 @@
-export type ItemShape =
-  | 'dust' | 'ore' | 'bar' | 'plate' | 'gear' | 'rod' | 'orb' | 'drop' | 'gas' | 'chip' | 'board'
-  | 'coil' | 'crystal' | 'cell' | 'pack' | 'bot' | 'box' | 'ring' | 'star' | 'hex' | 'diamond'
-  | 'capsule' | 'prism' | 'core' | 'leaf' | 'brick' | 'wire' | 'cross';
-
 export type ItemKind = 'raw' | 'material' | 'part' | 'consumer' | 'science' | 'fuel' | 'special';
 
 export interface ItemDef {
@@ -10,7 +5,8 @@ export interface ItemDef {
   name: string;
   tier: number;
   color: string;
-  shape: ItemShape;
+  shape: string;
+  detail: string;
   kind: ItemKind;
   desc: string;
   value: number;

@@ -3,12 +3,14 @@ type Sfx = 'click' | 'place' | 'remove' | 'research' | 'warn' | 'impact' | 'good
 class Audio {
   private ctx: AudioContext | null = null;
   private master: GainNode | null = null;
+  private music: HTMLAudioElement | null = null;
   private broomGain: GainNode | null = null;
   private noise: AudioBuffer | null = null;
   muted = localStorage.getItem('staubwerk.muted') === '1' || new URLSearchParams(location.search).has('mute');
   private lastPlay = new Map<Sfx, number>();
 
   ensure() {
+    this.startMusic();
     if (this.ctx) {
       if (this.ctx.state === 'suspended') {
         void this.ctx.resume();
@@ -25,7 +27,6 @@ class Audio {
     for (let n = 0; n < len; ++n) {
       data[n] = Math.random() * 2 - 1;
     }
-    this.startAmbient();
     this.startBroom();
   }
 
@@ -35,34 +36,25 @@ class Audio {
     if (this.master && this.ctx) {
       this.master.gain.setTargetAtTime(m ? 0 : 0.5, this.ctx.currentTime, 0.05);
     }
+    if (m) {
+      this.music?.pause();
+    } else {
+      this.ensure();
+    }
   }
 
-  private startAmbient() {
-    const ctx = this.ctx;
-    if (!ctx || !this.master) {
+  private startMusic() {
+    if (this.muted) {
       return;
     }
-    const g = ctx.createGain();
-    g.gain.value = 0.05;
-    const filter = ctx.createBiquadFilter();
-    filter.type = 'lowpass';
-    filter.frequency.value = 380;
-    for (const f of [55, 82.4, 110.3]) {
-      const o = ctx.createOscillator();
-      o.type = 'sawtooth';
-      o.frequency.value = f;
-      const lfo = ctx.createOscillator();
-      lfo.frequency.value = 0.05 + Math.random() * 0.05;
-      const lg = ctx.createGain();
-      lg.gain.value = 1.5;
-      lfo.connect(lg);
-      lg.connect(o.detune);
-      o.connect(filter);
-      o.start();
-      lfo.start();
+    if (!this.music) {
+      this.music = new window.Audio(`${import.meta.env.BASE_URL}sonnenaufgang.mp3`);
+      this.music.loop = true;
+      this.music.volume = 0.13;
     }
-    filter.connect(g);
-    g.connect(this.master);
+    if (this.music.paused) {
+      void this.music.play().catch(() => {});
+    }
   }
 
   private startBroom() {

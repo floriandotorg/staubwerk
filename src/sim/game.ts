@@ -701,18 +701,18 @@ export class Game {
       }
     }
     for (const e of all) {
+      if (e.def.kind === 'belt') {
+        e.curve = this.beltCurve(e);
+      }
       if (e.beltLike) {
         e.target = this.beltTarget(e);
       }
+    }
+    for (const e of all) {
       e.outPorts = [];
       e.adjDepots = [];
       if (!e.beltLike && e.def.kind !== 'house' && e.def.kind !== 'pylon' && e.def.kind !== 'pipe') {
         this.computePorts(e);
-      }
-    }
-    for (const e of all) {
-      if (e.def.kind === 'belt') {
-        e.curve = this.beltCurve(e);
       }
     }
     const belts = all.filter((e) => e.beltLike);
@@ -832,6 +832,9 @@ export class Game {
     if (!t) {
       return null;
     }
+    if (!t.beltLike && e.curve !== 0) {
+      return null;
+    }
     if (t.beltLike) {
       if (t.def.kind === 'belt' && t.rot === (e.rot + 2) % 4) {
         return null;
@@ -844,19 +847,22 @@ export class Game {
     return t;
   }
 
-  beltCurve(e: Entity): number {
-    const backX = e.x - DX[e.rot]!;
-    const backY = e.y - DY[e.rot]!;
-    const back = this.entityAt(backX, backY);
-    if (back && back.beltLike && back.target === e) {
+  beltCurve(e: Pick<Entity, 'x' | 'y' | 'rot'>, previous?: Pick<Entity, 'x' | 'y' | 'rot'>): number {
+    const feeds = (side: number) => {
+      const x = e.x + DX[side]!;
+      const y = e.y + DY[side]!;
+      const inward = (side + 2) % 4;
+      if (previous && previous.x === x && previous.y === y) {
+        return previous.rot === inward;
+      }
+      const neighbor = this.entityAt(x, y);
+      return neighbor?.rot === inward && (neighbor.def.kind === 'belt' || (neighbor.def.kind === 'tunnel' && !neighbor.tunnelIn && inward === e.rot));
+    };
+    if (feeds((e.rot + 2) % 4)) {
       return 0;
     }
-    const left = (e.rot + 3) % 4;
-    const right = (e.rot + 1) % 4;
-    const l = this.entityAt(e.x + DX[left]!, e.y + DY[left]!);
-    const r = this.entityAt(e.x + DX[right]!, e.y + DY[right]!);
-    const fromL = !!(l && l.def.kind === 'belt' && l.target === e);
-    const fromR = !!(r && r.def.kind === 'belt' && r.target === e);
+    const fromL = feeds((e.rot + 3) % 4);
+    const fromR = feeds((e.rot + 1) % 4);
     if (fromL && !fromR) {
       return -1;
     }
@@ -873,10 +879,7 @@ export class Game {
       if (!n || seen.has(n.id)) {
         return;
       }
-      if (n.def.kind === 'belt' && n.rot === outward) {
-        seen.add(n.id);
-        e.outPorts.push(n);
-      } else if (n.def.kind === 'tunnel' && n.tunnelIn && n.rot === outward) {
+      if (n.rot === outward && ((n.def.kind === 'belt' && n.curve === 0) || (n.def.kind === 'tunnel' && n.tunnelIn))) {
         seen.add(n.id);
         e.outPorts.push(n);
       } else if ((n.def.kind === 'depot' || n.def.kind === 'hq') && e.def.kind !== 'depot' && e.def.kind !== 'hq') {

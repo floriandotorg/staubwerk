@@ -4,10 +4,12 @@ import { drawBrush } from './brush';
 import { HAND_RADIUS, type Game } from '../sim/game';
 import { H, W } from '../sim/world';
 import type { View } from '../ui/view';
-import { itemIcon, itemIconsByIndex } from './icons';
+import { beltIcons, itemIcon, itemIconsByIndex, smallBeltIcons } from './icons';
 import { POI_TYPES } from '../sim/pois';
 import { alpha, buildingSprite, shade } from './sprites';
+import { beltItemSize, visibleEntities } from './visibility';
 
+const DETAIL_SCALE = 64;
 const DEPOSIT_RANGE_KINDS = new Set(['sweeper', 'supply', 'service', 'defense', 'scanner', 'hub', 'beacon', 'shield']);
 
 export class Renderer {
@@ -20,7 +22,7 @@ export class Renderer {
   private image: ImageData;
   private dustImage: ImageData;
   private stars: HTMLCanvasElement;
-  private detail: { zoom: number; pattern: CanvasPattern | null; canvas: HTMLCanvasElement } | null = null;
+  private readonly detail: CanvasPattern | null;
   time = 0;
 
   constructor(canvas: HTMLCanvasElement, game: Game) {
@@ -52,6 +54,7 @@ export class Renderer {
     this.dustCtx.putImageData(this.dustImage, 0, 0);
     game.world.fullRedraw = false;
     this.stars = this.makeStars();
+    this.detail = this.detailPattern();
   }
 
   setGame(game: Game) {
@@ -90,15 +93,11 @@ export class Renderer {
     return c;
   }
 
-  private detailPattern(z: number): CanvasPattern | null {
-    const zq = Math.round(z);
-    if (this.detail && this.detail.zoom === zq) {
-      return this.detail.pattern;
-    }
+  private detailPattern(): CanvasPattern | null {
     const tiles = 8;
     const c = document.createElement('canvas');
-    c.width = zq * tiles;
-    c.height = zq * tiles;
+    c.width = DETAIL_SCALE * tiles;
+    c.height = DETAIL_SCALE * tiles;
     const ctx = c.getContext('2d');
     if (!ctx) {
       return null;
@@ -111,7 +110,7 @@ export class Renderer {
     for (let n = 0; n < tiles * tiles * 6; ++n) {
       const x = rnd() * c.width;
       const y = rnd() * c.height;
-      const r = (0.03 + rnd() * 0.09) * zq;
+      const r = (0.03 + rnd() * 0.09) * DETAIL_SCALE;
       const light = rnd() < 0.5;
       ctx.fillStyle = light ? 'rgba(255,255,255,0.05)' : 'rgba(0,0,0,0.08)';
       ctx.beginPath();
@@ -121,7 +120,7 @@ export class Renderer {
     for (let n = 0; n < tiles * tiles * 0.6; ++n) {
       const x = rnd() * c.width;
       const y = rnd() * c.height;
-      const r = (0.12 + rnd() * 0.16) * zq;
+      const r = (0.12 + rnd() * 0.16) * DETAIL_SCALE;
       ctx.fillStyle = 'rgba(0,0,0,0.12)';
       ctx.beginPath();
       ctx.arc(x + r * 0.2, y + r * 0.25, r, 0, Math.PI * 2);
@@ -131,9 +130,7 @@ export class Renderer {
       ctx.arc(x, y, r * 0.9, 0, Math.PI * 2);
       ctx.fill();
     }
-    const pattern = this.ctx.createPattern(c, 'repeat');
-    this.detail = { zoom: zq, pattern, canvas: c };
-    return pattern;
+    return this.ctx.createPattern(c, 'repeat');
   }
 
   syncWorld(game: Game) {
@@ -195,15 +192,14 @@ export class Renderer {
     }
     ctx.imageSmoothingEnabled = true;
 
-    if (z >= 7) {
-      const pattern = this.detailPattern(z);
-      if (pattern) {
-        ctx.save();
-        ctx.translate(ox, oy);
-        ctx.fillStyle = pattern;
-        ctx.fillRect(x0 * z, y0 * z, (x1 - x0 + 1) * z, (y1 - y0 + 1) * z);
-        ctx.restore();
-      }
+    if (z > 5 && this.detail) {
+      ctx.save();
+      ctx.translate(ox, oy);
+      ctx.scale(z / DETAIL_SCALE, z / DETAIL_SCALE);
+      ctx.globalAlpha = Math.min(1, (z - 5) / 4);
+      ctx.fillStyle = this.detail;
+      ctx.fillRect(x0 * DETAIL_SCALE, y0 * DETAIL_SCALE, (x1 - x0 + 1) * DETAIL_SCALE, (y1 - y0 + 1) * DETAIL_SCALE);
+      ctx.restore();
     }
 
     if (z >= 10) {
@@ -251,7 +247,7 @@ export class Renderer {
       ctx.restore();
     }
 
-    const visible = this.visibleEntities(game, x0, y0, x1, y1);
+    const visible = visibleEntities(game, x0, y0, x1, y1);
     const belts: Entity[] = [];
     const others: Entity[] = [];
     for (const e of visible) {
@@ -271,9 +267,9 @@ export class Renderer {
       for (const e of belts) {
         this.drawBelt(e, px(e.x), py(e.y), z);
       }
-      if (z >= 6) {
-        for (const e of belts) {
-          this.drawBeltItems(e, px(e.x), py(e.y), z);
+      for (const e of belts) {
+        if (e.items.length) {
+          this.drawBeltItems(game, e, px(e.x), py(e.y), z);
         }
       }
       for (const e of others) {
@@ -361,34 +357,6 @@ export class Renderer {
       ctx.textBaseline = 'alphabetic';
       ctx.globalAlpha = 1;
     }
-  }
-
-  private visibleEntities(game: Game, x0: number, y0: number, x1: number, y1: number): Entity[] {
-    const area = (x1 - x0 + 1) * (y1 - y0 + 1);
-    const out: Entity[] = [];
-    if (area > 90000) {
-      for (const e of game.entities.values()) {
-        if (e.x + e.w >= x0 && e.y + e.h >= y0 && e.x <= x1 && e.y <= y1) {
-          out.push(e);
-        }
-      }
-      return out;
-    }
-    const seen = new Set<number>();
-    const occ = game.world.occ;
-    for (let y = Math.max(0, y0 - 8); y <= y1; ++y) {
-      for (let x = Math.max(0, x0 - 8); x <= x1; ++x) {
-        const id = occ[y * W + x]!;
-        if (id && !seen.has(id)) {
-          seen.add(id);
-          const e = game.entities.get(id);
-          if (e) {
-            out.push(e);
-          }
-        }
-      }
-    }
-    return out;
   }
 
   private drawDepositMarks(game: Game, x0: number, y0: number, x1: number, y1: number, px: (x: number) => number, py: (y: number) => number, z: number) {
@@ -539,7 +507,7 @@ export class Renderer {
       ctx.fillRect(-z * 0.5, -z * 0.42, z, z * 0.08);
       ctx.fillRect(-z * 0.5, z * 0.34, z, z * 0.08);
       if (z >= 8) {
-        ctx.strokeStyle = alpha(accent, 0.55);
+        ctx.strokeStyle = alpha(accent, e.items.length ? 0.23 : 0.55);
         ctx.lineWidth = Math.max(1, z * 0.06);
         ctx.beginPath();
         for (let n = -1; n < 2; ++n) {
@@ -574,7 +542,7 @@ export class Renderer {
       ctx.arc(ccx, ccy, z * 0.92, a0, a1);
       ctx.stroke();
       if (z >= 8) {
-        ctx.strokeStyle = alpha(accent, 0.55);
+        ctx.strokeStyle = alpha(accent, e.items.length ? 0.23 : 0.55);
         ctx.lineWidth = Math.max(1, z * 0.06);
         const phase = ((this.time * speed) % 0.5) / 0.5;
         for (let n = 0; n < 2; ++n) {
@@ -603,40 +571,33 @@ export class Renderer {
     return [0.5 + 0.5 * Math.cos(a), 0.5 + 0.5 * Math.sin(a), Math.atan2(Math.cos(a), -Math.sin(a))];
   }
 
-  private drawBeltItems(e: Entity, x: number, y: number, z: number) {
-    if (e.items.length === 0) {
-      return;
-    }
+  private drawBeltItems(game: Game, e: Entity, x: number, y: number, z: number) {
     const ctx = this.ctx;
-    const s = z * 0.42;
     const cx = x + z / 2;
     const cy = y + z / 2;
-    const rot = e.rot;
-    for (const it of e.items) {
-      const icon = itemIconsByIndex[it.item];
-      if (!icon) {
+    const kind = e.def.kind;
+    const centered = kind === 'splitter' || kind === 'sorter';
+    const dx = DX[e.rot]!;
+    const dy = DY[e.rot]!;
+    for (let n = 0; n < e.items.length; ++n) {
+      const { item, pos } = e.items[n]!;
+      const icon = beltIcons[item];
+      if (!icon || (kind === 'tunnel' && (e.tunnelIn ? pos > 0.55 : pos < 0.45))) {
         continue;
       }
-      if (e.def.kind === 'splitter' || e.def.kind === 'sorter') {
-        ctx.drawImage(icon, cx - s / 2, cy - s / 2, s, s);
-        continue;
+      if (z < 8) {
+        ctx.drawImage(smallBeltIcons[item]!, x, y, z, z);
+        return;
       }
-      if (e.def.kind === 'tunnel' && ((e.tunnelIn && it.pos > 0.55) || (!e.tunnelIn && it.pos < 0.45))) {
-        continue;
+      let lx = centered ? 0 : pos - 0.5;
+      let ly = 0;
+      if (e.curve) {
+        [lx, ly] = this.curvePoint(e.curve, pos);
       }
-      let lx: number;
-      let ly: number;
-      if (e.def.kind === 'belt' && e.curve !== 0) {
-        const p = this.curvePoint(e.curve, it.pos);
-        lx = p[0];
-        ly = p[1];
-      } else {
-        lx = it.pos - 0.5;
-        ly = 0;
-      }
-      const wx = lx * DX[rot]! - ly * DY[rot]!;
-      const wy = lx * DY[rot]! + ly * DX[rot]!;
-      ctx.drawImage(icon, cx + wx * z - s / 2, cy + wy * z - s / 2, s, s);
+      const ix = cx + (lx * dx - ly * dy) * z;
+      const iy = cy + (lx * dy + ly * dx) * z;
+      const size = z * (centered ? 0.68 : beltItemSize(game, e, n));
+      ctx.drawImage(size < 10 ? smallBeltIcons[item]! : icon, ix - size / 2, iy - size / 2, size, size);
     }
   }
 
@@ -881,12 +842,12 @@ export class Renderer {
   private drawPorts(game: Game, e: { x: number; y: number; w: number; h: number }, px: (x: number) => number, py: (y: number) => number, z: number) {
     const check = (x: number, y: number, outward: number) => {
       const n = game.entityAt(x, y);
-      if (!n || !(n.def.kind === 'belt' || n.def.kind === 'tunnel')) {
+      if (!n || n.curve !== 0 || !(n.def.kind === 'belt' || n.def.kind === 'tunnel')) {
         return;
       }
-      if (n.rot === outward) {
+      if (n.rot === outward && (n.def.kind === 'belt' || n.tunnelIn)) {
         this.portArrow(px(x + 0.5), py(y + 0.5), n.rot, z, 'rgba(116,192,252,0.95)');
-      } else if (n.rot === (outward + 2) % 4) {
+      } else if (n.rot === (outward + 2) % 4 && !n.tunnelIn) {
         this.portArrow(px(x + 0.5), py(y + 0.5), n.rot, z, 'rgba(92,255,141,0.95)');
       }
     };
@@ -1326,13 +1287,15 @@ export class Renderer {
     }
     const def = v.buildDef;
     const tiles = v.dragLine ?? [{ x: v.hoverX - Math.floor((def.w - 1) / 2), y: v.hoverY - Math.floor((def.h - 1) / 2), rot: v.rot }];
-    for (const t of tiles) {
+    for (let n = 0; n < tiles.length; ++n) {
+      const t = tiles[n]!;
+      const curve = def.kind === 'belt' ? game.beltCurve(t, tiles[n - 1]) : 0;
       const issue = game.placementIssue(def, t.x, t.y);
       const replacing = def.kind === 'belt' && game.entityAt(t.x, t.y)?.def.kind === 'belt';
       const ok = !issue || (replacing && !game.missingCost(def.cost, def.credits));
       ctx.globalAlpha = 0.6;
       if (def.kind === 'belt' || def.kind === 'tunnel' || def.kind === 'splitter' || def.kind === 'sorter') {
-        const fake = { def, rot: t.rot, items: [], curve: 0, tunnelIn: true, pair: null, filter: -1 } as unknown as Entity;
+        const fake = { def, rot: t.rot, items: [], curve, tunnelIn: true, pair: null, filter: -1 } as unknown as Entity;
         this.drawBelt(fake, px(t.x), py(t.y), z);
         ctx.globalAlpha = 0.9;
         ctx.fillStyle = '#fff';
@@ -1360,7 +1323,7 @@ export class Renderer {
       if (z >= 8 && !(def.kind === 'belt' || def.kind === 'tunnel' || def.kind === 'splitter' || def.kind === 'sorter' || def.kind === 'pylon')) {
         this.drawPorts(game, { x: t.x, y: t.y, w: def.w, h: def.h }, px, py, z);
       }
-      if (z >= 8 && def.kind === 'belt' && t === tiles[tiles.length - 1]) {
+      if (z >= 8 && def.kind === 'belt' && curve === 0 && t === tiles[tiles.length - 1]) {
         const front = game.entityAt(t.x + DX[t.rot]!, t.y + DY[t.rot]!);
         if (front && !front.beltLike) {
           ctx.strokeStyle = 'rgba(92,255,141,0.95)';
@@ -1369,7 +1332,7 @@ export class Renderer {
           this.portArrow(px(t.x + 0.5 + DX[t.rot]! * 0.5), py(t.y + 0.5 + DY[t.rot]! * 0.5), t.rot, z, 'rgba(92,255,141,0.95)');
         }
       }
-      if (z >= 8 && def.kind === 'belt' && t === tiles[0]) {
+      if (z >= 8 && def.kind === 'belt' && curve === 0 && t === tiles[0]) {
         const back = game.entityAt(t.x - DX[t.rot]!, t.y - DY[t.rot]!);
         if (back && !back.beltLike && back.def.kind !== 'pylon') {
           ctx.strokeStyle = 'rgba(116,192,252,0.95)';

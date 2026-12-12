@@ -4,8 +4,9 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "vite --port 5317",
-    "build": "tsc --noEmit && vite build",
+    "dev": "vite --port 5850 --strictPort",
+    "build": "tsc --noEmit && vite build --base=./",
+    "preview": "vite preview",
     "typecheck": "tsc --noEmit",
     "test": "vitest run"
   },
