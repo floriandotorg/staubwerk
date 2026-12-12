@@ -190,9 +190,13 @@ export class UI {
 
   private buildBuildbar() {
     const tabs = MENU_ORDER.map((m) => `<button class="tab" data-cat="${m.id}"><kbd>${m.key}</kbd>${m.name}</button>`).join('');
-    this.buildbarEl.innerHTML = `<div class="tabs">${tabs}<button class="tab" data-locked aria-pressed="false">Gesperrte zeigen</button></div><div class="tools-row" id="tools-row"></div>`;
+    this.buildbarEl.innerHTML = `<div class="tabs">${tabs}<button class="tab" data-locked aria-pressed="false">Gesperrte zeigen</button><button class="tab" data-fold aria-expanded="true">Bauleiste ▾</button></div><div class="tools-row" id="tools-row"></div>`;
     this.buildbarEl.addEventListener('pointerdown', (ev) => {
       const t = ev.target as HTMLElement;
+      if (t.closest('[data-fold]')) {
+        this.foldBuildbar(!this.buildbarEl.classList.contains('folded'));
+        return;
+      }
       const toggle = t.closest('[data-locked]');
       if (toggle) {
         const show = this.buildbarEl.classList.toggle('show-locked');
@@ -247,16 +251,25 @@ export class UI {
     this.renderBuildButtons();
   }
 
+  private foldBuildbar(folded: boolean) {
+    this.buildbarEl.classList.toggle('folded', folded);
+    const button = $('[data-fold]');
+    button.textContent = folded ? 'Bauleiste ▴' : 'Bauleiste ▾';
+    button.setAttribute('aria-expanded', String(!folded));
+    this.hideTip();
+  }
+
   renderBuildButtons() {
+    this.foldBuildbar(false);
     const row = $('#tools-row');
     this.buildbarEl.querySelectorAll<HTMLElement>('.tab').forEach((t) => t.classList.toggle('on', t.dataset.cat === this.category));
     const defs = BUILDING_LIST.filter((b) => b.menu === this.category && b.tech !== 'never' && !(b.kind === 'house' && (b.houseTier ?? 1) > 1));
     const v = this.view;
     row.innerHTML = `
-      <button class="bbtn${v.tool === 'select' ? ' on' : ''}" data-tool="select"><div class="glyph">⌖</div><span>Auswahl</span></button>
+      <div class="hand-tools"><button class="bbtn${v.tool === 'select' ? ' on' : ''}" data-tool="select"><div class="glyph">⌖</div><span>Auswahl</span></button>
       <button class="bbtn${v.tool === 'broom' ? ' on' : ''}" data-tool="broom"><kbd>B</kbd><div class="glyph">🧹</div><span>Besen</span></button>
       <button class="bbtn${v.tool === 'remove' ? ' on' : ''}" data-tool="remove"><kbd>X</kbd><div class="glyph" style="color:var(--oxide)">✕</div><span>Abriss</span></button>
-      <div class="tool-sep"></div>
+      </div>
       ${defs.map((d) => `<button class="bbtn" data-build="${d.id}"><canvas width="72" height="72"></canvas><span>${esc(d.name)}</span></button>`).join('')}`;
     row.querySelectorAll<HTMLElement>('[data-build]').forEach((b) => {
       const def = BUILDINGS[b.dataset.build ?? ''];

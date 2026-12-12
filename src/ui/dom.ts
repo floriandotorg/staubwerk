@@ -66,5 +66,5 @@ export const chip = (id: string, n?: number | string, lack = false, plain = fals
 
 export const miniIcons = (stacks: readonly (readonly [string, number, number?])[]) =>
   `<span class="mini-icons">${stacks
-    .map(([id, n, chance]) => `<span class="mi" title="${esc(ITEMS[id]?.name ?? id)}${chance !== undefined ? `: ${Math.round(chance * 100)}% Chance` : ''}">${icon(id)}<b>${chance !== undefined ? `${Math.round(chance * 100)}%` : n}</b></span>`)
+    .map(([id, n, chance]) => `<span class="mi" data-item="${id}" title="${esc(ITEMS[id]?.name ?? id)}${chance !== undefined ? `: ${Math.round(chance * 100)}% Chance` : ''}">${icon(id)}<b>${chance !== undefined ? `${Math.round(chance * 100)}%` : n}</b></span>`)
     .join('')}</span>`;

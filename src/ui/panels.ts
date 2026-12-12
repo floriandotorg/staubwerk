@@ -4,6 +4,7 @@ import { POP_TIERS } from '../data/population';
 import { RECIPE_LIST, recipesConsuming, recipesProducing } from '../data/recipes';
 import { ERA_NAMES, TECHS, TECH_LIST, TECH_UNIT_TIME } from '../data/research';
 import { audio } from '../audio';
+import { buildingSprite } from '../render/sprites';
 import { itemIconUrl } from '../render/icons';
 import { idx } from '../sim/game';
 import { isFluid } from '../sim/fluids';
@@ -28,6 +29,8 @@ export class Panels {
   private root: HTMLElement;
   private selectedTech: string | null = null;
   private codexItem = 'dust';
+  private codexHistory: { id: string; top: number }[] = [];
+  private thumbnails = new Map<string, string>();
   private codexFilter = '';
   private planRate = 10;
   private storageFilter = '';
@@ -90,6 +93,8 @@ export class Panels {
   }
 
   openCodex(item: string) {
+    this.codexHistory = [];
+    this.codexFilter = '';
     this.codexItem = item;
     this.open('codex');
   }
@@ -159,10 +164,7 @@ export class Panels {
       if (item?.dataset.item && this.current !== 'codex') {
         this.openCodex(item.dataset.item);
       } else if (item?.dataset.item) {
-        $('#codex-detail').scrollTop = 0;
-        this.codexItem = item.dataset.item;
-        this.renderCodexDetail();
-        this.renderCodexList();
+        this.visitCodex(item.dataset.item);
       }
       return;
     }
@@ -212,10 +214,21 @@ export class Panels {
         break;
       }
       case 'codex':
-        $('#codex-detail').scrollTop = 0;
-        this.codexItem = id;
-        this.renderCodexDetail();
-        this.renderCodexList();
+        this.visitCodex(id);
+        break;
+      case 'back-entry': {
+        const previous = this.codexHistory.pop();
+        if (previous) {
+          this.visitCodex(previous.id, previous.top);
+        }
+        break;
+      }
+      case 'show-plan':
+        $('.production-plan').scrollIntoView({ block: 'start' });
+        break;
+      case 'show-tech':
+        this.open('research');
+        this.focusTech(id);
         break;
       case 'dust': {
         const { target } = g.world.remainingDust();
@@ -638,8 +651,34 @@ export class Panels {
       .join('')}</tbody></table><div class="desc" style="margin-top:6px">Die Erde liefert nur Waren bis Stufe 3. Preise reagieren auf Angebot und Nachfrage: Wer viel verkauft, drückt den Preis, wer viel kauft, treibt ihn. Sie erholen sich mit der Zeit.</div>`;
   }
 
+  private visitCodex(id: string, top?: number) {
+    const box = $('#codex-detail');
+    if (top === undefined && this.codexItem !== id) {
+      this.codexHistory.push({ id: this.codexItem, top: box.scrollTop });
+      if (this.codexHistory.length > 40) {
+        this.codexHistory.shift();
+      }
+    }
+    this.codexItem = id;
+    this.renderCodexList();
+    this.renderCodexDetail();
+    box.scrollTop = top ?? 0;
+    this.root.querySelector('#codex-list .row.on')?.scrollIntoView({ block: 'nearest' });
+  }
+
+  private buildingImage(id: string) {
+    const b = BUILDINGS[id];
+    if (b.beltSpeed) {
+      return `<span class="codex-belt" style="color:${b.accent}">▶</span>`;
+    }
+    const url = this.thumbnails.get(id) ?? buildingSprite(b, 64 / Math.max(b.w, b.h)).toDataURL();
+    this.thumbnails.set(id, url);
+    return `<img src="${url}" alt="">`;
+  }
+
   private renderCodex() {
     this.frame('Kodex', `${ITEM_LIST.length} Waren, ${RECIPE_LIST.length} Rezepte, ${BUILDING_LIST.length - 1} Gebäude`, `<div class="codex"><div><input type="search" placeholder="Suchen" data-filter="codex" value="${esc(this.codexFilter)}" style="width:100%;margin-bottom:8px"><div class="list" id="codex-list" style="height:calc(100% - 44px)"></div></div><div class="detail" id="codex-detail"></div></div>`);
+    $('.modal .head').insertAdjacentHTML('beforeend', '<button class="btn small" data-pact="back-entry">← Zurück</button>');
     this.renderCodexList();
     this.renderCodexDetail();
     this.root.querySelector('#codex-list .row.on')?.scrollIntoView({ block: 'center' });
@@ -661,9 +700,9 @@ export class Panels {
     }
     const items = [...tiers.entries()].sort((a, b) => a[0] - b[0]).map(([t, rows]) => `<div class="tier-h">${t === 0 ? 'Rohstoffe' : t === 8 ? 'Megaprojekt' : `Stufe ${t}: ${ERA_NAMES[t] ?? ''}`}</div>${rows.join('')}`).join('');
     const buildings = BUILDING_LIST.filter((b) => b.tech !== 'never' && (!this.codexFilter || b.name.toLowerCase().includes(this.codexFilter)))
-      .map((b) => `<div class="row${`b:${b.id}` === this.codexItem ? ' on' : ''}" data-pact="codex" data-id="b:${b.id}"><span style="width:22px;height:22px;border-radius:4px;background:${b.color};border:2px solid ${b.accent};flex:none"></span>${esc(b.name)}</div>`)
+      .map((b) => `<div class="row${`b:${b.id}` === this.codexItem ? ' on' : ''}" data-pact="codex" data-id="b:${b.id}">${this.buildingImage(b.id)}${esc(b.name)}</div>`)
       .join('');
-    box.innerHTML = `${items}${buildings ? `<div class="tier-h">Gebäude</div>${buildings}` : ''}`;
+    box.innerHTML = !items && !buildings ? '<p class="desc">Keine Treffer. Versuche einen kürzeren Suchbegriff.</p>' : `${items}${buildings ? `<div class="tier-h">Gebäude</div>${buildings}` : ''}`;
   }
 
   private renderBuildingDetail(box: Element, id: string) {
@@ -692,7 +731,7 @@ export class Panels {
       facts.push(`<dt>Brennstoff</dt><dd>${b.fuel[1]} ${esc(ITEMS[b.fuel[0]]!.name)} je ${b.speed} s</dd>`);
     }
     const unlocked = g.isUnlocked(b.tech);
-    box.innerHTML = `<h2>${esc(b.name)}</h2><div class="desc">${unlocked ? 'Verfügbar' : `Benötigt Forschung: ${esc(TECHS[b.tech ?? '']?.name ?? '')}`}</div>
+    box.innerHTML = `<div class="codex-heading">${this.buildingImage(id)}<div><h2>${esc(b.name)}</h2><div class="desc">${unlocked ? 'Verfügbar' : `<button class="btn small" data-pact="show-tech" data-id="${b.tech}">Zur Forschung · ${esc(TECHS[b.tech ?? '']?.name ?? '')}</button>`}</div></div></div>
       <p style="line-height:1.5;max-width:640px">${esc(b.desc)}</p>
       <div class="section"><div class="title">Baukosten</div><div class="chips">${b.cost.map(([cid, n]) => chip(cid, n)).join('')}${b.credits ? `<span class="chip plain">◈ ${fmt(b.credits)} Credits</span>` : ''}</div></div>
       <div class="section"><dl class="kv" style="max-width:420px">${facts.join('')}</dl></div>
@@ -705,6 +744,7 @@ export class Panels {
     if (!box) {
       return;
     }
+    $<HTMLButtonElement>('[data-pact="back-entry"]').disabled = !this.codexHistory.length;
     if (this.codexItem.startsWith('b:')) {
       this.renderBuildingDetail(box, this.codexItem.slice(2));
       return;
@@ -713,7 +753,7 @@ export class Panels {
     const it = ITEMS[this.codexItem]!;
     const recipeRow = (r: (typeof RECIPE_LIST)[number]) => {
       const locked = !g.isUnlocked(r.tech);
-      return `<div class="recipe" style="cursor:default;${locked ? 'opacity:0.5' : ''}"><div class="rname">${esc(r.name)} in ${esc(CATEGORY_BUILDINGS(r.category).join(' / '))}${locked ? ` (Forschung: ${esc(TECHS[r.tech ?? '']?.name ?? '')})` : ''}</div>${r.inputs.length ? miniIcons(r.inputs) : '<span class="desc">ohne Zutaten</span>'}<span class="arrow">▸</span>${miniIcons(r.outputs)}<span class="time">${String(r.time).replace('.', ',')} s</span></div>`;
+      return `<div class="recipe" style="cursor:default;${locked ? 'border-style:dashed' : ''}"><div class="rname">${esc(r.name)} in ${esc(CATEGORY_BUILDINGS(r.category).join(' / '))}${locked ? ` <button class="btn small" data-pact="show-tech" data-id="${r.tech}">Zur Forschung · ${esc(TECHS[r.tech ?? '']?.name ?? '')}</button>` : ''}</div>${r.inputs.length ? miniIcons(r.inputs) : '<span class="desc">ohne Zutaten</span>'}<span class="arrow">▸</span>${miniIcons(r.outputs)}<span class="time">${String(r.time).replace('.', ',')} s</span></div>`;
     };
     const producing = recipesProducing(it.id);
     const consuming = recipesConsuming(it.id);
@@ -724,12 +764,13 @@ export class Panels {
     const n = idx(it.id);
     box.innerHTML = `<div style="display:flex;gap:16px;align-items:center"><img class="big-icon" src="${itemIconUrl(it.id)}" alt=""><div><h2>${esc(it.name)}</h2><div class="desc">${it.tier === 0 ? 'Rohstoff' : `Stufe ${it.tier}`}, Wert ${fmt(it.value, 1)} Credits, im Lager ${fmt(g.stock[n]!)}</div></div></div>
       <p style="line-height:1.5;max-width:640px">${esc(it.desc)}${isFluid(idx(it.id)) ? ' <span class="tag basic">Gas oder Flüssigkeit: nur per Rohrleitung</span>' : ''}</p>
+      ${producing.length ? '<button class="btn small" data-pact="show-plan">Zum Produktionsrechner ↓</button>' : ''}
       ${it.id === 'dust' ? '<div class="section"><div class="title">Herkunft</div><div class="desc">Wird beim Fegen gewonnen: mit dem Besen, von Kehrdrohnen, Kollektoren und Schwärmen.</div></div>' : ''}
       ${depIdx > 0 ? '<div class="section"><div class="title">Herkunft</div><div class="desc">Lagerstätte unter dem Staub. Freifegen, dann mit einem Regolithbohrer abbauen.</div></div>' : ''}
       ${it.id === 'mantle' ? '<div class="section"><div class="title">Herkunft</div><div class="desc">Mantelbohrer, überall platzierbar.</div></div>' : ''}
       ${producing.length ? `<div class="section"><div class="title">Hergestellt durch</div><div class="recipe-list">${producing.map(recipeRow).join('')}</div></div>` : ''}
       ${consuming.length ? `<div class="section"><div class="title">Verwendet in</div><div class="recipe-list">${consuming.map(recipeRow).join('')}</div></div>` : ''}
-      ${buildings.length ? `<div class="section"><div class="title">Baumaterial für</div><div class="chips">${buildings.map((b) => `<span class="chip plain">${esc(b.name)} (${b.cost.find(([id]) => id === it.id)?.[1]})</span>`).join('')}</div></div>` : ''}
+      ${buildings.length ? `<div class="section"><div class="title">Baumaterial für</div><div class="chips">${buildings.map((b) => `<span class="chip" data-pact="codex" data-id="b:${b.id}">${esc(b.name)} (${b.cost.find(([id]) => id === it.id)?.[1]})</span>`).join('')}</div></div>` : ''}
       ${needs.length ? `<div class="section"><div class="title">Bedürfnis von</div><div class="desc" style="color:var(--text)">${needs.map((t) => t.plural).join(', ')}</div></div>` : ''}
       ${techs.length ? `<div class="section"><div class="title">Forschungspaket für</div><div class="desc">${techs.length} Technologien</div></div>` : ''}
       ${producing.length ? this.planner(it.id) : ''}`;
@@ -756,7 +797,7 @@ export class Panels {
     });
     const rates = [1, 5, 10, 30, 60, 120];
     return `<div class="section production-plan">
-      <h3>Produktionsrechner</h3>
+      <h3>Produktionsrechner · ${esc(ITEMS[target].name)}</h3>
       <div class="btn-row">${rates.map(r => `<button class="btn small${r === this.planRate ? ' active' : ''}" data-pact="plan" data-id="${r}">${r}/min</button>`).join('')}</div>
       <p class="desc">${plan.preview ? '<strong>Vorschau mit allen Technologien.</strong> ' : ''}Der Plan minimiert Maschinenzeit und rechnet je Rohstoff eine Sekunde an. Er nutzt Nebenprodukte und mittlere Erträge. Ohne Module, Abbau und Transport.</p>
       <div class="plan-summary num">${count.toLocaleString('de-DE')} Maschinen · ${fmtPower(power)} Anschlussleistung</div>
@@ -804,6 +845,63 @@ export class Panels {
 
   private renderVictory() {
     const g = this.game;
-    this.frame('', '', `<div class="huge">Der Mond ist sauber.</div><p style="max-width:560px;line-height:1.6;font-size:16px">Von einem Besen in der Hand eines Pioniers bis zur kohärenten Schwingung eines ganzen Himmelskörpers. ${fmt(MOON_TILES)} Felder, jedes einzelne gefegt.</p><dl class="kv" style="min-width:340px"><dt>Spielzeit</dt><dd>${fmtTime(g.victoryTime || g.time)}</dd><dt>Gebäude errichtet</dt><dd>${fmt(g.stats.built)}</dd><dt>Mondstaub gesammelt</dt><dd>${fmt(g.totalDustCollected)}</dd><dt>Bewohner</dt><dd>${fmt(g.tierResidents.reduce((a, b) => a + b, 0))}</dd><dt>Technologien</dt><dd>${g.unlocked.size}</dd></dl><div class="btn-row"><button class="btn primary" data-pact="continue">Weiterspielen</button></div>`, 'victory');
+    const anchors = g.sweepers.filter(e => e.def.id === 'res_anchor');
+    const exact = (n: number) => Math.floor(n).toLocaleString('de-DE');
+    const metrics = [
+      ['Spielzeit', fmtTime(g.victoryTime || g.time)],
+      ['Bewohner', exact(g.tierResidents.reduce((a, b) => a + b, 0))],
+      ['Gebäude errichtet', exact(g.stats.built)],
+      ['Technologien', exact(g.unlocked.size)],
+      ['Resonanzanker', exact(anchors.length)],
+      ['Mondstaub gesammelt', exact(g.totalDustCollected)],
+    ];
+    this.frame('', '', `<div class="final-orbit">
+      <canvas width="840" height="840" aria-label="Der gereinigte Mond mit eurer Landestelle und allen Resonanzankern"></canvas>
+      <div class="final-key"><span>● Landemodul</span>${anchors.length ? '<span>● Resonanzanker</span>' : ''}</div>
+    </div>
+    <div class="final-report">
+      <div class="final-label">Mission Selene · Mond ${g.world.seed}</div>
+      <h2>Der Mond<br>ist sauber.</h2>
+      <p>Vom ersten Besenstrich bis zum letzten Staubkorn. Eure Kolonie hat alle <strong>${exact(MOON_TILES)} Felder</strong> gereinigt.</p>
+      <dl>${metrics.map(([label, value]) => `<div><dt>${label}</dt><dd>${value}</dd></div>`).join('')}</dl>
+      <button class="btn primary" data-pact="continue">Weiterspielen</button>
+    </div>`, 'victory');
+    const ctx = $<HTMLCanvasElement>('.final-orbit canvas').getContext('2d');
+    if (!ctx) {
+      return;
+    }
+    const size = 768;
+    const center = 420;
+    this.ui.renderer.drawMoonTo(ctx, 36, 36, size, size);
+    const shadow = ctx.createRadialGradient(284, 272, 60, center, center, 384);
+    shadow.addColorStop(0, '#f4e3bd33');
+    shadow.addColorStop(0.7, '#04112722');
+    shadow.addColorStop(1, '#040916ea');
+    ctx.fillStyle = shadow;
+    ctx.beginPath();
+    ctx.arc(center, center, 384, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = '#d7eaff60';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+    ctx.setLineDash([2, 9]);
+    ctx.beginPath();
+    ctx.arc(center, center, 408, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    const marker = (x: number, y: number, color: string, radius: number) => {
+      ctx.fillStyle = color;
+      ctx.shadowColor = color;
+      ctx.shadowBlur = 20;
+      ctx.beginPath();
+      ctx.arc(36 + size * x / W, 36 + size * y / W, radius, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = '#151a24';
+      ctx.stroke();
+    };
+    for (const e of anchors) {
+      marker(e.cx, e.cy, '#89eeff', 7);
+    }
+    marker(g.world.startX + 2, g.world.startY + 2, '#ffbe46', 12);
   }
 }
