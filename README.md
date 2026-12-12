@@ -1,5 +1,7 @@
 # Staubwerk
 
+[![Jetzt spielen](docs/jetzt-spielen.svg)](https://floriandotorg.github.io/staubwerk/)
+
 Auf Selene-1 landest du mit einem Besen und einem Auftrag. Befreie den ganzen Mond vom Staub. Jeder gefegte Quadratmeter schafft Bauplatz, und aus dem Staub stellst du Ziegel, Eisen, Glas und Sauerstoff her.
 
 Staubwerk ist ein deutschsprachiges Aufbauspiel für den Desktop-Browser. Über sieben Zeitalter entwickelst du deine erste Kehrstation zu einer automatisierten Mondkolonie mit Förderbändern, Rohrnetzen, Forschung und Handel.
@@ -55,7 +57,7 @@ pnpm dev
 
 1. Wähle im GitHub-Repository unter **Settings → Pages → Build and deployment → Source** die Option **GitHub Actions**.
 2. Pushe die Projektdateien einschließlich `.github/workflows/`, `public/` und `pnpm-lock.yaml` auf den Standardbranch. Liegen die Dateien bereits dort, wähle **Actions → GitHub Pages → Run workflow** und den Standardbranch.
-3. Öffne nach dem erfolgreichen Lauf den Link im Deployment `github-pages`. Bei einem Projekt-Repository lautet die Adresse üblicherweise `https://<konto>.github.io/<repository>/`.
+3. Öffne nach dem erfolgreichen Deployment [Staubwerk auf GitHub Pages](https://floriandotorg.github.io/staubwerk/).
 
 [Tests und Build](.github/workflows/ci.yml) prüft Pull Requests und wird beim Push von [GitHub Pages](.github/workflows/pages.yml) aufgerufen. Nur erfolgreiche Builds des Standardbranches werden veröffentlicht. Der Workflow übernimmt den Branchnamen aus GitHub und verwendet das automatisch bereitgestellte Token. Ein persönlicher Token ist nicht erforderlich.
 

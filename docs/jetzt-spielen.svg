@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="188" height="44" viewBox="0 0 188 44" role="img" aria-label="Jetzt spielen">
+  <rect x=".5" y=".5" width="187" height="43" rx="8" fill="#f2bc50" stroke="#ad7621"/>
+  <path d="M22 13v18l15-9z" fill="#191b21"/>
+  <text x="49" y="28" fill="#191b21" font-family="Arial, sans-serif" font-size="18" font-weight="700">Jetzt spielen</text>
+</svg>
