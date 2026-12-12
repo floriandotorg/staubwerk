@@ -1,6 +1,7 @@
 import { ITEM_LIST } from '../data/items';
 import { DX, DY, type Entity, BotState } from '../sim/entity';
-import type { Game } from '../sim/game';
+import { drawBrush } from './brush';
+import { HAND_RADIUS, type Game } from '../sim/game';
 import { H, W } from '../sim/world';
 import type { View } from '../ui/view';
 import { itemIcon, itemIconsByIndex } from './icons';
@@ -1292,29 +1293,7 @@ export class Renderer {
   private drawGhost(game: Game, v: View, px: (x: number) => number, py: (y: number) => number, z: number) {
     const ctx = this.ctx;
     if (v.tool === 'broom') {
-      const r = 2.6 * z;
-      ctx.strokeStyle = v.broomActive ? 'rgba(255,230,150,0.95)' : 'rgba(255,230,150,0.6)';
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      ctx.arc(px(v.worldX), py(v.worldY), r, 0, Math.PI * 2);
-      ctx.stroke();
-      ctx.save();
-      ctx.translate(px(v.worldX), py(v.worldY));
-      ctx.rotate(v.broomActive ? Math.sin(this.time * 18) * 0.4 : -0.3);
-      ctx.strokeStyle = '#c98d5a';
-      ctx.lineWidth = Math.max(2, z * 0.15);
-      ctx.beginPath();
-      ctx.moveTo(0, 0);
-      ctx.lineTo(r * 0.9, -r * 0.9);
-      ctx.stroke();
-      ctx.fillStyle = '#f2c14e';
-      ctx.beginPath();
-      ctx.moveTo(-r * 0.35, r * 0.15);
-      ctx.lineTo(r * 0.15, -r * 0.35);
-      ctx.lineTo(-r * 0.1, r * 0.55);
-      ctx.closePath();
-      ctx.fill();
-      ctx.restore();
+      drawBrush(ctx, px(v.worldX), py(v.worldY), HAND_RADIUS * z, this.time, v.broomActive, v.brushDust, v.brushYield);
       return;
     }
     if (v.tool === 'remove') {

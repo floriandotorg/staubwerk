@@ -1658,17 +1658,14 @@ const generateContract = (g: Game) => {
   g.notify(`Neuer Erdauftrag: ${amount} ${pick.name} für ${reward} Credits.`, 'info');
 };
 
-let lastBroom: { x: number; y: number; t: number } | null = null;
-
-export const handSweep = (g: Game, x: number, y: number, dt: number): number => {
-  const prev = lastBroom && performance.now() - lastBroom.t < 200 ? lastBroom : null;
-  lastBroom = { x, y, t: performance.now() };
+export const handSweep = (g: Game, x: number, y: number, dt: number, prev?: { x: number; y: number }): number => {
   const dist = prev ? Math.hypot(x - prev.x, y - prev.y) : 0;
-  const steps = Math.max(1, Math.ceil(dist / (HAND_RADIUS * 0.6)));
+  const steps = Math.max(1, Math.ceil(dist));
+  const effort = Math.max(dt * 2, Math.min(32, dist) * 0.44) / steps;
   let total = 0;
   for (let n = 1; n <= steps; ++n) {
     const f = n / steps;
-    total += sweepStamp(g, prev ? prev.x + (x - prev.x) * f : x, prev ? prev.y + (y - prev.y) * f : y, Math.max(dt / steps, 0.03));
+    total += sweepStamp(g, prev ? prev.x + (x - prev.x) * f : x, prev ? prev.y + (y - prev.y) * f : y, effort);
   }
   return total;
 };

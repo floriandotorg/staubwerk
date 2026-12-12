@@ -1759,3 +1759,72 @@ table.data th.r {
     margin-right: 278px;
   }
 }
+
+#title .content {
+  width: min(34vw, 430px);
+}
+
+#title .tagline {
+  text-wrap: pretty;
+  font-size: clamp(16px, 1.4vw, 19px);
+}
+
+#title .eyebrow {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font: 600 14px var(--cond);
+  color: var(--gold);
+  text-transform: uppercase;
+  letter-spacing: 3px;
+  margin-bottom: 18px;
+}
+
+#title .eyebrow::before {
+  content: '';
+  width: 35px;
+  height: 2px;
+  background: currentColor;
+}
+
+#title .seed-row,
+#title .footer {
+  color: #b2b1ad;
+}
+
+#title .footer {
+  right: 9vw;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 16px;
+  border-top: 1px solid var(--line-2);
+  padding-top: 12px;
+  font: 500 14px var(--cond);
+  letter-spacing: 1px;
+}
+
+@media (max-height: 740px) {
+  #title h1 {
+    font-size: min(12vh, 9vw);
+  }
+
+  #title .tagline {
+    margin: 16px 0;
+  }
+
+  #title .footer {
+    bottom: 14px;
+  }
+}
+
+@media (max-height: 590px) {
+  #title .footer, #title .eyebrow {
+    display: none;
+  }
+
+  #title .content {
+    max-height: 92vh;
+    overflow-y: auto;
+  }
+}

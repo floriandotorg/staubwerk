@@ -1,5 +1,6 @@
 import { audio } from '../audio';
 import { MENU_ORDER } from '../data/buildings';
+import { handSweep } from '../sim/systems';
 import { H, W } from '../sim/world';
 import type { GhostTile } from './view';
 import { screenToWorld } from './view';
@@ -34,6 +35,7 @@ export class Input {
     window.addEventListener('blur', () => {
       this.keys.clear();
       this.ui.view.broomActive = false;
+      audio.broom(false);
     });
   }
 
@@ -84,6 +86,9 @@ export class Input {
         break;
       case 'broom':
         v.broomActive = true;
+        v.brushLast = { x: v.worldX, y: v.worldY };
+        v.brushYield = 0;
+        this.ui.hideTip();
         break;
       case 'remove':
         v.removeRect = { x0: v.hoverX, y0: v.hoverY, x1: v.hoverX, y1: v.hoverY };
@@ -225,7 +230,12 @@ export class Input {
     }
     this.leftDown = false;
     this.lastPlaced = null;
-    if (v.tool === 'broom') {
+    if (v.broomActive) {
+      if (v.tool === 'broom' && !this.ui.panels.current) {
+        this.updateHover(e.clientX, e.clientY);
+        handSweep(this.game, v.worldX, v.worldY, 0.016, v.brushLast);
+      }
+      v.brushLast = undefined;
       v.broomActive = false;
       audio.broom(false);
     }

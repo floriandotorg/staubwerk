@@ -119,9 +119,19 @@ const loop = (now: number) => {
     view.hoverX = Math.floor(wx);
     view.hoverY = Math.floor(wy);
     view.hovered = overCanvas ? g.entityAt(view.hoverX, view.hoverY) : null;
-    if (view.broomActive && view.tool === 'broom') {
-      const swept = handSweep(g, view.worldX, view.worldY, dt);
+    if (view.broomActive && view.tool === 'broom' && !ui.panels.current) {
+      const before = g.totalDustCollected;
+      const swept = handSweep(g, view.worldX, view.worldY, dt, view.brushLast);
+      view.brushLast = { x: view.worldX, y: view.worldY };
+      view.brushDust = swept;
+      view.brushYield += g.totalDustCollected - before;
       audio.broom(swept > 0, Math.min(1, swept / 200));
+    } else if (view.brushDust || view.brushYield || view.broomActive) {
+      view.broomActive = false;
+      view.brushLast = undefined;
+      view.brushDust = 0;
+      view.brushYield = 0;
+      audio.broom(false);
     }
     if (ui.panels.current !== 'intro') {
       g.frame(dt, step);
@@ -233,6 +243,7 @@ const boot = async () => {
     onNew: (seed) => void startNew(seed),
     onContinue: data ? () => void continueGame(data) : null,
     savedAt: data?.savedAt ?? null,
+    colony: data ? { seed: data.seed, time: data.time } : null,
   });
 };
 

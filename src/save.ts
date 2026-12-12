@@ -1,7 +1,8 @@
 import { BUILDINGS } from './data/buildings';
 import { RECIPES } from './data/recipes';
-import { BotState } from './sim/entity';
+import { BotState, type Bot } from './sim/entity';
 import { Game } from './sim/game';
+import { MISSIONS } from './sim/missions';
 import { generatePois } from './sim/pois';
 import { H, W, generateWorld, inMoon } from './sim/world';
 
@@ -25,6 +26,16 @@ interface SavedEntity {
   stage: number;
   delivered: [number, number][];
   bots: number;
+  droneState?: Bot[];
+  fluid?: [number, number];
+  sweepRemainder?: number;
+  scanIdx?: number;
+  scanCooldown?: number;
+  passSwept?: number;
+  cleared?: boolean;
+  growAcc?: number;
+  launchAcc?: number;
+  rr?: number;
   dustUnits: number;
   fuelTime: number;
   charge: number;
@@ -79,6 +90,13 @@ export interface SaveData {
   redustedTotal?: number;
   techLevels?: [string, number][];
   prices?: number[];
+  contractId?: number;
+  simulation?: Pick<Game,
+    'statBucket' | 'prodStats' | 'consStats' | 'paused' | 'victoryTime' | 'handSwept' |
+    'showerWarned' | 'showerActive' | 'showerDamaged' | 'showerStopped' | 'showerRedusted' |
+    'lastImpact' | 'decayLost' | 'notices' | 'noticeId' | 'wfAvail' | 'wfReq' | 'wfRatio' |
+    'tierResidents' | 'income' | 'upkeep'>;
+  meteors?: Omit<Game['meteors'][number], 'intercepted'>[];
 }
 
 const openDb = (): Promise<IDBDatabase> =>
@@ -97,6 +115,14 @@ export const serialize = (g: Game, cam: { camX: number; camY: number; zoom: numb
       }
     }
   }
+  const fluids = new Map<number, [number, number]>();
+  for (const net of g.pipeNets) {
+    if (net.amount > 0 && net.capacity > 0) {
+      for (const pipe of net.pipes) {
+        fluids.set(pipe.id, [net.fluid, net.amount * (pipe.def.capacity ?? 20) / net.capacity]);
+      }
+    }
+  }
   return {
     version: VERSION,
     savedAt: Date.now(),
@@ -108,7 +134,7 @@ export const serialize = (g: Game, cam: { camX: number; camY: number; zoom: numb
     unlocked: [...g.unlocked],
     researchCurrent: g.researchCurrent,
     researchProgress: [...g.researchProgress.entries()],
-    researchQueue: g.researchQueue,
+    researchQueue: structuredClone(g.researchQueue),
     dust: g.world.dust.slice(),
     explored: g.world.explored.slice(),
     deposit: g.world.deposit.slice(),
@@ -125,11 +151,21 @@ export const serialize = (g: Game, cam: { camX: number; camY: number; zoom: numb
       outBuf: [...e.outBuf.entries()],
       items: e.items.map((i) => [i.item, i.pos]),
       residents: e.residents,
-      needSat: e.needSat,
+      needSat: structuredClone(e.needSat),
       stage: e.stage,
       delivered: [...e.delivered.entries()],
       bots: e.bots.length,
-      dustUnits: e.dustUnits + e.bots.reduce((a, b) => a + b.carry, 0),
+      droneState: e.bots.length ? structuredClone(e.bots) : undefined,
+      fluid: fluids.get(e.id),
+      dustUnits: e.dustUnits,
+      sweepRemainder: e.sweepRemainder,
+      scanIdx: e.scanIdx,
+      scanCooldown: e.scanCooldown,
+      passSwept: e.passSwept,
+      cleared: e.cleared,
+      growAcc: e.growAcc,
+      launchAcc: e.launchAcc,
+      rr: e.rr,
       fuelTime: e.fuelTime,
       charge: e.charge,
       damaged: e.damaged,
@@ -139,26 +175,37 @@ export const serialize = (g: Game, cam: { camX: number; camY: number; zoom: numb
       crafting: e.crafting,
       labProject: e.labProject,
       totalCrafted: e.totalCrafted,
-      modules: e.modules,
+      modules: structuredClone(e.modules),
       channel: e.channel,
       sender: e.sender,
       prodAcc: e.prodAcc,
       store: [...e.store.entries()],
     })),
     missionIndex: g.missionIndex,
-    contracts: g.contracts,
+    contracts: structuredClone(g.contracts),
+    contractId: g.contractId,
+    meteors: g.meteors.map(({ x, y, t, dur, r }) => ({ x, y, t, dur, r })),
+    simulation: structuredClone({
+      statBucket: g.statBucket, prodStats: g.prodStats, consStats: g.consStats,
+      paused: g.paused, victoryTime: g.victoryTime, handSwept: g.handSwept,
+      showerWarned: g.showerWarned, showerActive: g.showerActive, showerDamaged: g.showerDamaged,
+      showerStopped: g.showerStopped, showerRedusted: g.showerRedusted, lastImpact: g.lastImpact,
+      decayLost: g.decayLost, notices: g.notices, noticeId: g.noticeId,
+      wfAvail: g.wfAvail, wfReq: g.wfReq, wfRatio: g.wfRatio, tierResidents: g.tierResidents,
+      income: g.income, upkeep: g.upkeep,
+    }),
     nextMeteorShower: g.nextMeteorShower,
     nextContract: g.nextContract,
-    stats: g.stats,
+    stats: structuredClone(g.stats),
     totalDustCollected: g.totalDustCollected,
-    sweptHistory: g.sweptHistory,
+    sweptHistory: structuredClone(g.sweptHistory),
     victory: g.victory,
-    needSat: g.needSat,
+    needSat: structuredClone(g.needSat),
     speed: g.speed,
     camX: cam.camX,
     camY: cam.camY,
     zoom: cam.zoom,
-    pois: g.pois,
+    pois: structuredClone(g.pois),
     poisClaimed: g.poisClaimed,
     lavaTubes: g.lavaTubes,
     poiSeen: [...g.poiSeen],
@@ -243,10 +290,21 @@ export const deserialize = async (data: SaveData, progress: (p: number, label: s
     }
     e.stage = s.stage;
     e.delivered = new Map(s.delivered);
-    for (let n = 0; n < s.bots; ++n) {
+    e.bots = s.droneState ?? [];
+    for (let n = e.bots.length; n < s.bots; ++n) {
       e.bots.push({ x: e.cx, y: e.cy, tx: -1, ty: -1, state: BotState.Idle, carry: 0, phase: Math.random() * 6.28, acc: 0 });
     }
     e.dustUnits = s.dustUnits;
+    e.fluidType = s.fluid?.[0] ?? -1;
+    e.fluidAmt = s.fluid?.[1] ?? 0;
+    e.sweepRemainder = s.sweepRemainder ?? 0;
+    e.scanIdx = s.scanIdx ?? 0;
+    e.scanCooldown = s.scanCooldown ?? 0;
+    e.passSwept = s.passSwept ?? 0;
+    e.cleared = s.cleared ?? false;
+    e.growAcc = s.growAcc ?? 0;
+    e.launchAcc = s.launchAcc ?? 0;
+    e.rr = s.rr ?? 0;
     e.fuelTime = s.fuelTime;
     e.charge = s.charge;
     e.damaged = s.damaged;
@@ -268,7 +326,13 @@ export const deserialize = async (data: SaveData, progress: (p: number, label: s
     }
   }
   g.missionIndex = data.missionIndex;
+  g.missionDone = new Set(MISSIONS.slice(0, g.missionIndex).map(m => m.id));
   g.contracts = data.contracts;
+  g.contractId = data.contractId ?? Math.max(0, ...g.contracts.map(c => c.id)) + 1;
+  g.meteors = (data.meteors ?? []).map(m => ({ ...m, intercepted: null }));
+  if (data.simulation) {
+    Object.assign(g, data.simulation);
+  }
   g.nextMeteorShower = data.nextMeteorShower;
   g.nextContract = data.nextContract;
   g.stats = data.stats;

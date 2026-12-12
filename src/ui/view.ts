@@ -29,6 +29,9 @@ export interface View {
   hovered: Entity | null;
   overlay: 'none' | 'power' | 'deposits' | 'coverage' | 'core';
   broomActive: boolean;
+  brushLast?: { x: number; y: number };
+  brushDust: number;
+  brushYield: number;
   movedAt: number;
   width: number;
   height: number;
@@ -55,6 +58,8 @@ export const createView = (camX: number, camY: number): View => ({
   hovered: null,
   overlay: 'none',
   broomActive: false,
+  brushDust: 0,
+  brushYield: 0,
   movedAt: 0,
   width: 800,
   height: 600,

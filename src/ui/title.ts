@@ -1,5 +1,5 @@
 import { createSimplex, fbm, mulberry32 } from '../sim/noise';
-import { $, esc } from './dom';
+import { $, esc, fmtTime } from './dom';
 
 const drawMoon = (size: number): HTMLCanvasElement => {
   const c = document.createElement('canvas');
@@ -59,6 +59,7 @@ export interface TitleActions {
   onNew: (seed: number) => void;
   onContinue: (() => void) | null;
   savedAt: number | null;
+  colony: { seed: number; time: number } | null;
 }
 
 export const showTitle = (actions: TitleActions) => {
@@ -67,15 +68,16 @@ export const showTitle = (actions: TitleActions) => {
   const defaultSeed = Math.floor(Math.random() * 99999);
   root.innerHTML = `<canvas class="bg"></canvas>
     <div class="content">
+      <div class="eyebrow">Mission Selene</div>
       <h1>Staub<span class="dust">werk</span></h1>
-      <p class="tagline">Der Mond ist mit Staub bedeckt, Meter um Meter, Milliarden Jahre alt. Ihr fangt mit einem Besen an. Ihr hört auf, wenn kein einziges Korn mehr übrig ist.</p>
+      <p class="tagline">Mit dem ersten Besenstrich gewinnt ihr Mondstaub. Baut daraus eine Kolonie und die Maschinen, die auch das letzte Korn erreichen.</p>
       <div class="actions">
-        ${actions.onContinue ? `<button class="btn primary" id="t-continue">Kolonie fortsetzen</button><span style="color:var(--muted);font-size:12px;margin-top:-4px">Gespeichert ${esc(new Date(actions.savedAt ?? 0).toLocaleString('de-DE'))}</span>` : ''}
+        ${actions.onContinue ? `<button class="btn primary" id="t-continue">Kolonie fortsetzen</button><span style="color:var(--muted);font-size:12px;margin-top:-4px">${actions.colony ? `Mond ${actions.colony.seed} · Spielzeit ${fmtTime(actions.colony.time)}<br>` : ''}Gespeichert ${esc(new Date(actions.savedAt ?? 0).toLocaleString('de-DE'))}</span>` : ''}
         <button class="btn ${actions.onContinue ? '' : 'primary'}" id="t-new">Neue Kolonie gründen</button>
         <div class="seed-row">Mond-Nummer <input class="field" id="t-seed" type="number" value="${defaultSeed}"></div>
       </div>
     </div>
-    <div class="footer">Eine Mondkarte mit 2048 × 2048 Feldern. Sieben Zeitalter Technologie. Ein Ziel.</div>`;
+    <div class="footer"><span>2.048 × 2.048 Felder</span><span>Sieben Zeitalter</span><span>Vom Besen zum Quantenfeld</span></div>`;
   const bg = root.querySelector<HTMLCanvasElement>('canvas.bg');
   const moon = drawMoon(560);
   let raf = 0;
@@ -84,8 +86,12 @@ export const showTitle = (actions: TitleActions) => {
     if (!bg) {
       return;
     }
-    const w = (bg.width = bg.clientWidth * devicePixelRatio);
-    const h = (bg.height = bg.clientHeight * devicePixelRatio);
+    const w = Math.round(bg.clientWidth * devicePixelRatio);
+    const h = Math.round(bg.clientHeight * devicePixelRatio);
+    if (bg.width !== w || bg.height !== h) {
+      bg.width = w;
+      bg.height = h;
+    }
     const ctx = bg.getContext('2d');
     if (!ctx) {
       return;
